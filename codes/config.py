@@ -1,19 +1,19 @@
-"""实验配置：修改本文件即可切换单任务/多任务与主要超参数。"""
+"""实验配置：修改本文件即可切换任务与配置超参"""
 
 from dataclasses import dataclass, field
 from typing import Dict, Tuple
 
 
-@dataclass
+@dataclass # 自动生成_init_等
 class Config:
-    """集中保存 ETT 实验参数；datasets 在 STL 中取首项，在 MTL 中作为任务列表。"""
+    """超参配置"""
 
-    mode: str = "stl"  # "stl" 或 "mtl"
+    mode: str = "mtl"  # "stl" 或 "mtl"
     data_dir: str = "./dataset"
-    datasets: Tuple[str, ...] = ("ETTh1", "ETTh2")
-    task_windows: Dict[str, Tuple[int, int]] = field(default_factory=dict)  # 每项为 (seq_len, pred_len)
-    features: str = "M"  # "M": 预测全部传感器；"S": 只预测 target
-    target: str = "OT"
+    datasets: Tuple[str, ...] = ("ETTh1", "ETTh2", "ETTm1", "ETTm2") # 如果是STL，取首项；如果是MTL，作为任务列表
+    task_windows: Dict[str, Tuple[int, int]] = field(default_factory=dict)  # 空字典，每项为 (seq_len, pred_len)，可以设置不同任务不同窗口长度
+    features: str = "M"  # "M": 预测全部特征；"S": 只预测 target
+    target: str = "OT"  # 如果features="S"，指定预测的目标特征名；如果features="M"，target无效
     seq_len: int = 96
     pred_len: int = 96
     hidden_dims: Tuple[int, ...] = (256, 128)
@@ -31,7 +31,7 @@ class Config:
 
 
 def validate_config(config: Config) -> None:
-    """检查配置是否合法；输入 Config，参数有效时返回 None，否则抛出 ValueError。"""
+    """检查配置是否合法"""
     if config.mode not in {"stl", "mtl"}:
         raise ValueError("mode 必须是 'stl' 或 'mtl'")
     if not config.datasets:
@@ -64,7 +64,7 @@ def validate_config(config: Config) -> None:
 
 
 def get_config() -> Config:
-    """返回默认实验配置；输入无，输出可直接传给训练入口的 Config。"""
+    """检查、构造实验配置"""
     config = Config()
     validate_config(config)
     return config

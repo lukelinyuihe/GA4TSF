@@ -1,4 +1,4 @@
-"""用于时序预测的轻量多层感知机。"""
+"""定义模型相关函数"""
 
 from typing import Sequence
 

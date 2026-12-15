@@ -1,4 +1,4 @@
-"""ETT 数据读取、按时间切分、训练集标准化和滑窗数据集。"""
+"""定义数据相关函数：数据读取、切分、标准化等函数"""
 
 from pathlib import Path
 from typing import Tuple
@@ -19,7 +19,7 @@ ETT_NAMES = {"ETTh1", "ETTh2", "ETTm1", "ETTm2"}
 
 
 class ETTWindowDataset(Dataset):
-    """ETT 连续序列滑窗；每个样本输入 [seq_len, 特征数]、标签 [pred_len, 特征数]。"""
+    """定义ETT 连续序列滑窗的PyTorch 数据集；每个样本 [seq_len, 特征数]、标签 [pred_len, 特征数]。"""
 
     def __init__(self, values: np.ndarray, target_start: int, split_end: int,
                  seq_len: int, pred_len: int) -> None:
@@ -46,7 +46,7 @@ class ETTWindowDataset(Dataset):
 
 
 def ensure_ett_data(dataset: str, data_dir: str) -> Path:
-    """查找或下载一个 ETT 文件；输入名称和 dataset 根目录，输出本地 CSV 路径，下载失败时抛出异常。"""
+    """下载ETT数据集；输入名称和 dataset 根目录，输出本地 CSV 路径，下载失败时抛出异常。"""
     if dataset not in ETT_NAMES:
         raise ValueError(f"不支持的 ETT 数据集：{dataset}")
     root = Path(data_dir)
@@ -76,7 +76,7 @@ def ensure_ett_data(dataset: str, data_dir: str) -> Path:
 
 
 def load_ett_frame(dataset: str, data_dir: str) -> pd.DataFrame:
-    """读取本地或自动下载的 ETT CSV；输入数据集名和根目录，输出 date 与数值列组成的 DataFrame。"""
+    """读取ETT数据集，CSV格式；输入数据集名和根目录，输出 date 与数值列组成的 DataFrame。"""
     path = ensure_ett_data(dataset, data_dir)
     frame = pd.read_csv(path)
     if frame.empty:
@@ -92,7 +92,7 @@ def split_boundaries(length: int, train_ratio: float, val_ratio: float) -> Tuple
 
 
 def build_datasets(dataset: str, config: Config) -> Tuple[ETTWindowDataset, ...]:
-    """构建 ETT 的 train/val/test 窗口；输入数据集名和配置，输出三个标准化 Dataset。"""
+    """构建 ETT 的 train/val/test 窗口；输入数据集名和配置，输出三个标准化 Dataset（仅用训练段估计标准化参数）。"""
     seq_len, pred_len = (config.task_windows or {}).get(
         dataset, (config.seq_len, config.pred_len),
     )

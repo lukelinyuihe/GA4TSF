@@ -1,4 +1,4 @@
-"""单任务训练流程、设备选择与预测误差评估。"""
+"""定义训练相关函数：单任务训练流程、设备选择、预测误差评估。"""
 
 from copy import deepcopy
 from typing import Dict
@@ -34,7 +34,7 @@ def seed_everything(seed: int) -> None:
 
 
 def evaluate(model: nn.Module, loader: DataLoader, device: torch.device) -> float:
-    """计算 loader 上逐样本加权的 MSE；输入模型、数据加载器和设备，输出 Python 浮点数。"""
+    """计算 loader 上逐样本加权的 MSE；输入模型、数据加载器和设备，输出标准化后的MSE（如果是多变量预测，输出为各特征的平均MSE）。"""
     model.eval()
     total_loss = 0.0
     total_items = 0
