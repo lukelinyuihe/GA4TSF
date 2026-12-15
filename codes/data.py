@@ -2,6 +2,9 @@
 
 from pathlib import Path
 from typing import Tuple
+import csv
+import shutil
+from urllib.request import urlopen
 
 import numpy as np
 import pandas as pd
@@ -9,6 +12,10 @@ import torch
 from torch.utils.data import Dataset
 
 from config import Config
+
+
+ETT_BASE_URL = "https://raw.githubusercontent.com/zhouhaoyi/ETDataset/main/ETT-small"
+ETT_NAMES = {"ETTh1", "ETTh2", "ETTm1", "ETTm2"}
 
 
 class ETTWindowDataset(Dataset):
@@ -38,14 +45,39 @@ class ETTWindowDataset(Dataset):
         return x, y
 
 
-def load_ett_frame(dataset: str, data_dir: str) -> pd.DataFrame:
-    """读取标准 ETT CSV；输入数据集名和根目录，输出含 date 与数值列的 DataFrame。"""
+def ensure_ett_data(dataset: str, data_dir: str) -> Path:
+    """查找或下载一个 ETT 文件；输入名称和 dataset 根目录，输出本地 CSV 路径，下载失败时抛出异常。"""
+    if dataset not in ETT_NAMES:
+        raise ValueError(f"不支持的 ETT 数据集：{dataset}")
     root = Path(data_dir)
     candidates = (root / f"{dataset}.csv", root / "ETT-small" / f"{dataset}.csv")
-    path = next((item for item in candidates if item.is_file()), None)
-    if path is None:
-        choices = ", ".join(str(item) for item in candidates)
-        raise FileNotFoundError(f"找不到 {dataset}.csv，请将文件放在以下位置之一：{choices}")
+    existing = next((item for item in candidates if item.is_file()), None)
+    if existing is not None:
+        return existing
+
+    target = candidates[1]
+    target.parent.mkdir(parents=True, exist_ok=True)
+    temporary = target.with_suffix(".csv.part")
+    url = f"{ETT_BASE_URL}/{dataset}.csv"
+    try:
+        with urlopen(url, timeout=60) as response, temporary.open("wb") as output:
+            shutil.copyfileobj(response, output)
+        with temporary.open("r", encoding="utf-8-sig", newline="") as downloaded:
+            header = next(csv.reader(downloaded), [])
+        if len(header) < 2 or header[0].strip().lower() != "date":
+            raise ValueError("下载内容不是预期的 ETT CSV 格式")
+        temporary.replace(target)
+    except Exception as error:
+        temporary.unlink(missing_ok=True)
+        raise RuntimeError(
+            f"下载 {dataset} 失败，请检查网络连接或手动将 CSV 放入 {target.parent}"
+        ) from error
+    return target
+
+
+def load_ett_frame(dataset: str, data_dir: str) -> pd.DataFrame:
+    """读取本地或自动下载的 ETT CSV；输入数据集名和根目录，输出 date 与数值列组成的 DataFrame。"""
+    path = ensure_ett_data(dataset, data_dir)
     frame = pd.read_csv(path)
     if frame.empty:
         raise ValueError(f"ETT 文件没有数据：{path}")

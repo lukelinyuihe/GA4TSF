@@ -9,8 +9,8 @@ class Config:
     """集中保存 ETT 实验参数；datasets 在 STL 中取首项，在 MTL 中作为任务列表。"""
 
     mode: str = "stl"  # "stl" 或 "mtl"
-    data_dir: str = "./data"
-    datasets: Tuple[str, ...] = ("ETTh1",)
+    data_dir: str = "./dataset"
+    datasets: Tuple[str, ...] = ("ETTh1", "ETTh2")
     task_windows: Dict[str, Tuple[int, int]] = field(default_factory=dict)  # 每项为 (seq_len, pred_len)
     features: str = "M"  # "M": 预测全部传感器；"S": 只预测 target
     target: str = "OT"
@@ -38,6 +38,8 @@ def validate_config(config: Config) -> None:
         raise ValueError("datasets 至少需要包含一个 ETT 数据集")
     if any(name not in {"ETTh1", "ETTh2", "ETTm1", "ETTm2"} for name in config.datasets):
         raise ValueError("datasets 只支持 ETTh1、ETTh2、ETTm1、ETTm2")
+    if len(set(config.datasets)) != len(config.datasets):
+        raise ValueError("datasets 不能重复")
     for name, window in (config.task_windows or {}).items():
         if name not in config.datasets or len(window) != 2 or min(window) <= 0:
             raise ValueError("task_windows 的键必须属于 datasets，值必须是正数 (seq_len, pred_len)")
@@ -47,6 +49,10 @@ def validate_config(config: Config) -> None:
         raise ValueError("seq_len、pred_len 和 batch_size 必须为正数")
     if config.epochs <= 0 or config.patience < 0:
         raise ValueError("epochs 必须为正数，patience 不能为负数")
+    if not config.hidden_dims or any(width <= 0 for width in config.hidden_dims):
+        raise ValueError("hidden_dims 必须是正整数序列")
+    if config.num_workers < 0:
+        raise ValueError("num_workers 不能为负数")
     if not 0.0 <= config.dropout < 1.0:
         raise ValueError("dropout 必须位于 [0, 1)")
     if config.learning_rate <= 0 or config.weight_decay < 0:
