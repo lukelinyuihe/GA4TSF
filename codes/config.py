@@ -8,7 +8,10 @@ from typing import Dict, Tuple
 class Config:
     """超参配置"""
 
-    mode: str = "mtl"  # "stl" 或 "mtl"
+    mode: str = "stl"  # "stl" 或 "mtl"
+    model_name: str = "mlp"
+    training_method: str = "baseline"  # 训练流程：baseline 普通更新，ga 显式合并样本/任务梯度
+    ga_method: str = "none"  # 仅用于 ga：none 取均值，pcgrad 投影冲突梯度
     data_dir: str = "./dataset"
     datasets: Tuple[str, ...] = ("ETTh1", "ETTh2", "ETTm1", "ETTm2") # 如果是STL，取首项；如果是MTL，作为任务列表
     task_windows: Dict[str, Tuple[int, int]] = field(default_factory=dict)  # 空字典，每项为 (seq_len, pred_len)，可以设置不同任务不同窗口长度
@@ -34,6 +37,12 @@ def validate_config(config: Config) -> None:
     """检查配置是否合法"""
     if config.mode not in {"stl", "mtl"}:
         raise ValueError("mode 必须是 'stl' 或 'mtl'")
+    if config.model_name != "mlp":
+        raise ValueError("当前只支持 model_name='mlp'")
+    if config.training_method not in {"baseline", "ga"}:
+        raise ValueError("training_method 必须是 'baseline' 或 'ga'")
+    if config.ga_method not in {"none", "pcgrad"}:
+        raise ValueError("ga_method 必须是 'none' 或 'pcgrad'")
     if not config.datasets:
         raise ValueError("datasets 至少需要包含一个 ETT 数据集")
     if any(name not in {"ETTh1", "ETTh2", "ETTm1", "ETTm2"} for name in config.datasets):

@@ -46,3 +46,11 @@ def resize_horizon(prediction: torch.Tensor, target_len: int) -> torch.Tensor:
     return torch.nn.functional.interpolate(
         prediction.transpose(1, 2), size=target_len, mode="linear", align_corners=False,
     ).transpose(1, 2)
+
+
+def build_model(model_name: str, input_dim: int, seq_len: int, pred_len: int,
+                hidden_dims: Sequence[int], dropout: float) -> nn.Module:
+    """按名称构建预测模型；输入模型名与结构参数，输出对应的 PyTorch 模型。"""
+    if model_name == "mlp":
+        return MLPForecaster(input_dim, seq_len, pred_len, hidden_dims, dropout)
+    raise ValueError(f"当前不支持模型：{model_name}")
