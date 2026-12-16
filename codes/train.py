@@ -120,8 +120,8 @@ def STL_GA(config: Config) -> dict:
     """运行 STL 样本梯度对齐训练；输入含 ga_method 的实验配置，输出测试指标、训练历史和训练轮数。"""
     if config.mode != "stl":
         raise ValueError("STL_GA 要求 config.mode='stl'")
-    if config.ga_method not in {"none", "pcgrad"}:
-        raise ValueError("ga_method 必须是 'none' 或 'pcgrad'")
+    if config.ga_method not in {"none", "pcgrad", "ours"}:
+        raise ValueError("ga_method 必须是 'none'、'pcgrad' 或 'ours'")
     seed_everything(config.seed)
     train_set, val_set, test_set = build_datasets(config.datasets[0], config)
     loader_args = {"batch_size": config.batch_size, "num_workers": config.num_workers}
@@ -152,7 +152,9 @@ def STL_GA(config: Config) -> dict:
                 model, criterion, batch_x, batch_y,
             )
             step_cosines.append(mean_cosine_to_others(sample_grads))
-            update = align_gradients(sample_grads, config.ga_method)
+            update = align_gradients(
+                sample_grads, config.ga_method, config.ours_k, config.ours_r,
+            )
             optimizer.zero_grad(set_to_none=True)
             set_flat_gradients(model, update)
             optimizer.step()
@@ -275,8 +277,8 @@ def MTL_GA(config: Config) -> dict:
         raise ValueError("MTL_GA 要求 config.mode='mtl'")
     if len(config.datasets) < 2:
         raise ValueError("MTL_GA 至少需要两个不同任务")
-    if config.ga_method not in {"none", "pcgrad"}:
-        raise ValueError("ga_method 必须是 'none' 或 'pcgrad'")
+    if config.ga_method not in {"none", "pcgrad", "ours"}:
+        raise ValueError("ga_method 必须是 'none'、'pcgrad' 或 'ours'")
     seed_everything(config.seed)
     train_loaders = {}
     val_loaders = {}
@@ -326,7 +328,9 @@ def MTL_GA(config: Config) -> dict:
                 model, criterion, task_batches,
             )
             step_cosines.append(mean_cosine_to_others(task_gradients))
-            update = align_gradients(task_gradients, config.ga_method)
+            update = align_gradients(
+                task_gradients, config.ga_method, config.ours_k, config.ours_r,
+            )
             optimizer.zero_grad(set_to_none=True)
             set_flat_gradients(model, update)
             optimizer.step()

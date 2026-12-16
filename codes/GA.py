@@ -1,6 +1,7 @@
-"""梯度处理相关函数：展平梯度、统计冲突比例并执行 PCGrad。"""
+"""梯度处理相关函数：计算/统计梯度，并实现均值、PCGrad 与 ours 对齐。"""
 
 import random
+import math
 from typing import Sequence
 
 import torch
@@ -108,13 +109,90 @@ def pcgrad(gradients: torch.Tensor) -> torch.Tensor:
     return projected.sum(dim=0)
 
 
-def align_gradients(gradients: torch.Tensor, method: str) -> torch.Tensor:
-    """按配置合并展平梯度；输入梯度矩阵与 none/pcgrad，输出用于更新的一维梯度。"""
+def ours(gradients: torch.Tensor, intransigence_bound: float,
+         norm_bound: float, eps: float = 1e-12) -> torch.Tensor:
+    """按约束优化对齐梯度；输入 [梯度数, 参数数]、intransigence 余弦上界 K∈[-1,1]、范数上界 R>0 和 eps>0，输出对齐梯度之和。
+
+    每一行代表一个样本或任务梯度。逐对固定参考梯度 g_old，修改当前梯度 g_new，
+    在 cos(g_new, 修改后梯度) <= K 且范数不超过 R 的条件下最大化 g_old 与修改后梯度的内积。
+    多梯度按 PCGrad 的随机参考顺序逐个处理；只有一行时没有对齐对象，原样返回。
+    """
+    if gradients.ndim != 2 or gradients.shape[0] == 0 or gradients.shape[1] == 0:
+        raise ValueError("gradients 必须是参数维度非空的二维张量")
+    if not math.isfinite(intransigence_bound) or not -1.0 <= intransigence_bound <= 1.0:
+        raise ValueError("intransigence_bound 必须是 [-1, 1] 内的有限数")
+    if not math.isfinite(norm_bound) or norm_bound <= 0:
+        raise ValueError("norm_bound 必须是正有限数")
+    if not math.isfinite(eps) or eps <= 0:
+        raise ValueError("eps 必须是正有限数")
+    if gradients.shape[0] == 1:
+        return gradients[0]
+
+    fixed_gradients = gradients.detach()
+    aligned = fixed_gradients.clone()
+    count = gradients.shape[0]
+    for index in range(count):
+        # 当前梯度依次对齐到随机顺序的其他原始梯度，避免参考梯度被前面的步骤改写。
+        references = [item for item in range(count) if item != index]
+        random.shuffle(references)
+        for reference_index in references:
+            fixed = fixed_gradients[reference_index].float()
+            current = aligned[index].float()
+            fixed_norm = torch.linalg.vector_norm(fixed)
+            current_norm = torch.linalg.vector_norm(current)
+
+            if fixed_norm.item() <= eps:
+                if current_norm.item() > norm_bound:
+                    aligned[index] = (norm_bound * current / current_norm).to(aligned.dtype)
+                continue
+
+            if current_norm.item() <= eps:
+                direction = fixed / fixed_norm
+            else:
+                cosine = torch.dot(fixed, current) / (fixed_norm * current_norm + eps)
+                if cosine.item() <= intransigence_bound:
+                    direction = fixed / fixed_norm
+                else:
+                    current_unit = current / current_norm
+                    projection = torch.dot(fixed, current_unit)
+                    fixed_orthogonal = fixed - projection * current_unit
+                    orthogonal_norm = torch.linalg.vector_norm(fixed_orthogonal)
+                    # 按 cos <= K 的约束，边界方向沿 g_new 的分量是 +K；PDF 算法行的 -K 与式(5)不一致。
+                    if orthogonal_norm.item() <= eps:
+                        if current.numel() == 1:
+                            direction = -current_unit
+                        else:
+                            basis = torch.zeros_like(current_unit)
+                            basis[torch.argmin(current_unit.abs())] = 1.0
+                            fixed_orthogonal = basis - torch.dot(basis, current_unit) * current_unit
+                            direction = (
+                                intransigence_bound * current_unit
+                                + math.sqrt(max(1.0 - intransigence_bound ** 2, 0.0))
+                                * fixed_orthogonal / torch.linalg.vector_norm(fixed_orthogonal)
+                            )
+                    else:
+                        # 投影到余弦边界；正交分量朝向固定梯度，使其与修改后梯度的内积最大。
+                        direction = (
+                            intransigence_bound * current_unit
+                            + math.sqrt(max(1.0 - intransigence_bound ** 2, 0.0))
+                            * fixed_orthogonal / orthogonal_norm
+                        )
+
+            direction_norm = torch.linalg.vector_norm(direction)
+            aligned[index] = (norm_bound * direction / direction_norm).to(aligned.dtype)
+    return aligned.sum(dim=0)
+
+
+def align_gradients(gradients: torch.Tensor, method: str,
+                    ours_k: float = 0.0, ours_r: float = 1.0) -> torch.Tensor:
+    """按配置合并展平梯度；输入梯度矩阵、方法名及 ours 的 K/R，输出用于更新的一维梯度。"""
     if method == "none":
         return average_gradients(gradients)
     if method == "pcgrad":
         return pcgrad(gradients)
-    raise ValueError("method 必须是 'none' 或 'pcgrad'")
+    if method == "ours":
+        return ours(gradients, ours_k, ours_r)
+    raise ValueError("method 必须是 'none'、'pcgrad' 或 'ours'")
 
 
 def set_flat_gradients(model: nn.Module, flat_gradient: torch.Tensor) -> None:

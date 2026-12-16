@@ -1,23 +1,23 @@
 # Config.__init__()
 
 - **作用**：集中保存模型、任务、梯度对齐、数据窗口与训练超参。
-- **测试输入**：创建配置对象，检查 `training_method` 与 `ga_method` 可独立设置。
-- **测试输出**：默认流程为 `training_method="baseline"`；GA 配置可设置 `training_method="ga"` 和 `ga_method="none"` 或 `"pcgrad"`。
-- **判断**：训练流程与 GA 算法配置相互独立，通过。
+- **测试输入**：创建配置对象，检查 `training_method`、`ga_method`、`ours_k` 与 `ours_r` 可独立设置。
+- **测试输出**：默认流程为 `training_method="baseline"`；GA 方法可设为 `"none"`、`"pcgrad"` 或 `"ours"`。
+- **判断**：训练流程、对齐方法及 `ours` 超参数配置通过。
 
 # validate_config()
 
-- **作用**：检查模型名、训练流程、GA 方法及其他实验参数。
-- **测试输入**：baseline/GA 合法配置及非法 `training_method`、`ga_method`。
-- **测试输出**：默认配置返回 `None`；非法值抛出 `ValueError`。
-- **判断**：训练流程和 GA 方法校验通过。
+- **作用**：检查模型名、训练流程、GA 方法及 `ours` 的 K/R 范围。
+- **测试输入**：合法 `ga_method="ours"` 配置，及非法 `training_method`、K 越界配置。
+- **测试输出**：合法配置返回 `None`；非法值抛出 `ValueError`。
+- **判断**：训练流程、GA 方法和对齐超参数校验通过。
 
 # get_config()
 
 - **作用**：构造并校验 `config.py` 中当前填写的配置。
 - **测试输入**：无。
-- **测试输出**：返回包含 `training_method` 与 `ga_method` 的 `Config`。
-- **判断**：入口可分别选择 baseline/GA 流程及其梯度合并方式，通过。
+- **测试输出**：返回包含 `training_method`、`ga_method`、`ours_k` 与 `ours_r` 的 `Config`。
+- **判断**：入口可选择训练流程、梯度合并方式及 `ours` 约束参数，通过。
 
 # ETTWindowDataset.__init__()
 
@@ -145,11 +145,18 @@
 - **测试输出**：冲突对投影后和为 `[0, 0]`；第二组无论参考顺序如何，投影后和为 `[0.5, 1.5]`。
 - **判断**：冲突投影、随机顺序处理和论文中的投影梯度求和通过。
 
+# ours()
+
+- **作用**：固定参考梯度，在 `cos(g_new, g_modified) <= K` 和 `||g_modified|| <= R` 约束下最大化参考梯度与修改梯度的内积；多梯度时逐个随机处理其他原始梯度，最后求和。
+- **测试输入**：两条相同梯度 `[1, 0]`，分别用 `K=0.5`、`K=-0.5`、`R=2`；另测已满足约束、单梯度、多梯度，以及 K/R 越界。
+- **测试输出**：修改方向余弦落在 K 设定的边界且范数为 R；满足约束时方向指向固定梯度；单梯度原样返回；非法 K/R 抛出 `ValueError`。
+- **判断**：目标方向、K 符号、范数边界、退化输入及参数校验通过。PDF 式(5)要求余弦 `<= K`，实现按此约束采用 `+K` 边界项；算法行的 `-K` 在 `K<0` 时不满足该约束。
+
 # align_gradients()
 
-- **作用**：按 `none` 或 `pcgrad` 分派到对应的梯度合并函数。
-- **测试输入**：`[[1, 2], [3, 4]]`，分别选择 `none` 和 `pcgrad`。
-- **测试输出**：`none` 返回 `[2, 3]`；`pcgrad` 与直接调用 `pcgrad()` 的输出相同；未知方法抛出 `ValueError`。
+- **作用**：按 `none`、`pcgrad` 或 `ours` 分派到对应的梯度合并函数。
+- **测试输入**：两条梯度及三种方法；`ours` 使用 `K=0.5`、`R=2`。
+- **测试输出**：`none` 返回均值；`pcgrad`/`ours` 与直接调用各自函数的输出相同；未知方法抛出 `ValueError`。
 - **判断**：配置分派、输出和非法分支通过。
 
 # set_flat_gradients()
@@ -197,9 +204,9 @@
 # STL_GA()
 
 - **作用**：计算样本梯度并按 `config.ga_method` 合并后更新模型。
-- **测试输入**：同上，分别配置 `training_method="ga"`、`ga_method="none"` 和 `"pcgrad"`。
+- **测试输入**：同上，配置 `training_method="ga"`，分别使用 `ga_method="none"`、`"pcgrad"` 和 `"ours"`。
 - **测试输出**：返回测试指标和训练历史。
-- **判断**：样本级 PCGrad 更新、冲突记录、早停和测试评估通过。
+- **判断**：样本级梯度合并、冲突记录、早停和测试评估通过。
 
 # MTL_baseline()
 
@@ -211,9 +218,9 @@
 # MTL_GA()
 
 - **作用**：计算各任务梯度并按 `config.ga_method` 合并后更新共享模型。
-- **测试输入**：同上，分别配置 `training_method="ga"`、`ga_method="none"` 和 `"pcgrad"`。
+- **测试输入**：同上，配置 `training_method="ga"`，分别使用 `ga_method="none"`、`"pcgrad"` 和 `"ours"`。
 - **测试输出**：ETTh1、ETTh2 均返回测试指标及共同训练历史。
-- **判断**：任务级 PCGrad 更新、冲突记录和测试评估通过。
+- **判断**：任务级梯度合并、冲突记录和测试评估通过。
 
 # create_results_dir()
 
@@ -236,9 +243,16 @@
 - **测试输出**：生成非空 `train_loss.png`、`valid_loss.png`、`conflict_ratio.png`。
 - **判断**：三张图均成功写入，通过。
 
-# run_experiment()
+# run_single()
 
-- **作用**：根据 `mode` 和 `training_method` 选择四种训练流程之一，再保存 Markdown 和图表。
-- **测试输入**：分别提供 STL/MTL 的 baseline 配置以及 `ga_method="none"`/`"pcgrad"` 的 GA 配置；用替身训练函数验证分派，并在临时目录实际写入结果文件。
-- **测试输出**：四种配置均分派到对应入口，并生成 `results.md` 和训练曲线 PNG。
-- **判断**：四种流程分派与结果落盘通过；训练函数另以短 CPU 合成数据分别验证，未运行完整 ETT 训练。
+- **作用**：根据 `mode` 和 `training_method` 选择 STL/MTL 的 baseline 或 GA 流程，再保存 Markdown 和图表。
+- **测试输入**：STL/MTL 与 baseline/GA 配置；以替身训练函数验证四种入口分派，并在临时目录写结果文件。
+- **测试输出**：返回对应训练指标与结果目录，生成 `results.md` 和训练曲线 PNG。
+- **判断**：单次入口的配置分派和结果落盘通过；训练函数另以短 CPU 合成数据验证，未运行完整 ETT 训练。
+
+# run_multiple()
+
+- **作用**：对参数候选值求笛卡尔积，为每个组合复制并更新 `Config`，依次调用 `run_single()`。
+- **测试输入**：`mode=["stl", "mtl"]`、`training_method=["baseline", "ga"]`；将 `run_single()` 替换为记录配置并返回结果的短函数。
+- **测试输出**：调用四次，依次得到 STL baseline、STL GA、MTL baseline、MTL GA；四个结果各自带有 `sweep_parameters`。
+- **判断**：参数组合数、逐组合更新、执行顺序和逐次调用通过。真实模型训练部分与 `run_single()` 分开验证。

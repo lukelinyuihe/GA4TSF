@@ -1,7 +1,16 @@
 """实验配置：修改本文件即可切换任务与配置超参"""
 
 from dataclasses import dataclass, field
+import math
 from typing import Dict, Tuple
+
+
+# 单次实验时设为 "single"；按 MULTIPLE_CONFIG 中的参数组合批量运行时设为 "multiple"。
+RUN_TYPE = "single"
+MULTIPLE_CONFIG: Dict[str, list] = {
+    "mode": ["stl", "mtl"],
+    "training_method": ["baseline", "ga"],
+}
 
 
 @dataclass # 自动生成_init_等
@@ -11,7 +20,9 @@ class Config:
     mode: str = "stl"  # "stl" 或 "mtl"
     model_name: str = "mlp"
     training_method: str = "baseline"  # 训练流程：baseline 普通更新，ga 显式合并样本/任务梯度
-    ga_method: str = "none"  # 仅用于 ga：none 取均值，pcgrad 投影冲突梯度
+    ga_method: str = "none"  # 仅用于 ga：none 取均值，pcgrad 或 ours 做梯度对齐
+    ours_k: float = 0.0  # ours 的 intransigence 余弦上界 K，范围 [-1, 1]
+    ours_r: float = 1.0  # ours 对齐后单个梯度的范数上界 R，必须大于 0
     data_dir: str = "./dataset"
     datasets: Tuple[str, ...] = ("ETTh1", "ETTh2", "ETTm1", "ETTm2") # 如果是STL，取首项；如果是MTL，作为任务列表
     task_windows: Dict[str, Tuple[int, int]] = field(default_factory=dict)  # 空字典，每项为 (seq_len, pred_len)，可以设置不同任务不同窗口长度
@@ -41,8 +52,12 @@ def validate_config(config: Config) -> None:
         raise ValueError("当前只支持 model_name='mlp'")
     if config.training_method not in {"baseline", "ga"}:
         raise ValueError("training_method 必须是 'baseline' 或 'ga'")
-    if config.ga_method not in {"none", "pcgrad"}:
-        raise ValueError("ga_method 必须是 'none' 或 'pcgrad'")
+    if config.ga_method not in {"none", "pcgrad", "ours"}:
+        raise ValueError("ga_method 必须是 'none'、'pcgrad' 或 'ours'")
+    if not -1.0 <= config.ours_k <= 1.0:
+        raise ValueError("ours_k 必须位于 [-1, 1]")
+    if not math.isfinite(config.ours_r) or config.ours_r <= 0:
+        raise ValueError("ours_r 必须是正有限数")
     if not config.datasets:
         raise ValueError("datasets 至少需要包含一个 ETT 数据集")
     if any(name not in {"ETTh1", "ETTh2", "ETTm1", "ETTm2"} for name in config.datasets):
