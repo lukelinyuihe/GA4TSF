@@ -6,10 +6,10 @@ from typing import Dict, Tuple
 
 
 # 单次实验时设为 "single"；按 MULTIPLE_CONFIG 中的参数组合批量运行时设为 "multiple"。
-RUN_TYPE = "single"
+RUN_TYPE = "multiple"
 MULTIPLE_CONFIG: Dict[str, list] = {
     "mode": ["stl", "mtl"],
-    "training_method": ["baseline", "ga"],
+    "training_method": ["baseline"],
 }
 
 
@@ -20,11 +20,11 @@ class Config:
     mode: str = "stl"  # "stl" 或 "mtl"
     model_name: str = "mlp"
     training_method: str = "baseline"  # 训练流程：baseline 普通更新，ga 显式合并样本/任务梯度
-    ga_method: str = "none"  # 仅用于 ga：none 取均值，pcgrad 或 ours 做梯度对齐
+    ga_method: str = "pcgrad"  # 仅用于 ga：none 取均值，pcgrad 或 ours 做梯度对齐
     ours_k: float = 0.0  # ours 的 intransigence 余弦上界 K，范围 [-1, 1]
     ours_r: float = 1.0  # ours 对齐后单个梯度的范数上界 R，必须大于 0
     data_dir: str = "./dataset"
-    datasets: Tuple[str, ...] = ("ETTh1", "ETTh2", "ETTm1", "ETTm2") # 如果是STL，取首项；如果是MTL，作为任务列表
+    datasets: Tuple[str, ...] = ("ETTh1", "ETTh2") # 如果是STL，取首项；如果是MTL，作为任务列表
     task_windows: Dict[str, Tuple[int, int]] = field(default_factory=dict)  # 空字典，每项为 (seq_len, pred_len)，可以设置不同任务不同窗口长度
     features: str = "M"  # "M": 预测全部特征；"S": 只预测 target
     target: str = "OT"  # 如果features="S"，指定预测的目标特征名；如果features="M"，target无效
