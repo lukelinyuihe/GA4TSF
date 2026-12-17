@@ -9,7 +9,8 @@ from typing import Dict, Tuple
 RUN_TYPE = "multiple"
 MULTIPLE_CONFIG: Dict[str, list] = {
     "mode": ["stl", "mtl"],
-    "training_method": ["baseline"],
+    "training_method": ["ga"],
+    "ga_method": ["none", "pcgrad", "ours"],
 }
 
 
@@ -41,7 +42,7 @@ class Config:
     val_ratio: float = 0.1
     seed: int = 2026
     num_workers: int = 0
-    memory_log_interval: int = 10  # CUDA 显存日志间隔：每 N 个训练 step 打印一次；0 表示关闭
+    memory_log_interval: int = 100  # CUDA 显存日志间隔：每 N 个训练 step 打印一次；0 表示关闭
     device: str = "auto"  # "auto", "cpu" 或 "cuda"
 
 

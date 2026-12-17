@@ -140,10 +140,10 @@
 
 # pcgrad()
 
-- **作用**：按随机任务顺序，将每个梯度投影到与冲突参考梯度正交的方向，再对投影梯度求和。
-- **测试输入**：冲突梯度 `[[1, 0], [-1, 0]]`，以及 `[[1, 0], [-1, 1]]`。
-- **测试输出**：冲突对投影后和为 `[0, 0]`；第二组无论参考顺序如何，投影后和为 `[0.5, 1.5]`。
-- **判断**：冲突投影、随机顺序处理和论文中的投影梯度求和通过。
+- **作用**：按随机任务顺序投影冲突梯度并求和。输入先断开 autograd 计算图，因为一阶梯度更新不需要对 PCGrad 再求导。
+- **测试输入**：冲突梯度 `[[1, 0], [-1, 0]]`、`[[1, 0], [-1, 1]]`；另用带计算图的 4 样本 MLP 梯度重复执行 12 步训练更新。
+- **测试输出**：修改前检查到样本梯度 `requires_grad=True`、PCGrad 输出带 `SumBackward1`；修改后原有两组 PCGrad 数值不变，带计算图输入时输出和参数 `.grad` 均为 `requires_grad=False`，且与同随机种子的 detached 输入数值相同。用小型 MLP 连续完成 12 步更新，参数保持有限值。
+- **判断**：冲突投影、数值等价及切断无用计算图通过。验证命令 `uv run --python 3.11.18 --with-requirements requirements.txt python _validate_pcgrad_memory.py` 输出 `PASS: PCGrad values preserved; 12 updates completed with graph-free output and parameter gradients.`；临时脚本已删除。CPU 合成测试确认图已断开，未在本地 GPU 上测 CUDA 显存曲线。
 
 # ours()
 

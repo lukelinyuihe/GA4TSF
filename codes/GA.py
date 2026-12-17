@@ -89,11 +89,12 @@ def average_gradients(gradients: torch.Tensor) -> torch.Tensor:
 
 
 def pcgrad(gradients: torch.Tensor) -> torch.Tensor:
-    """按 PCGrad 随机顺序投影冲突梯度；输入 [梯度数, 参数总数]，输出投影后梯度之和。"""
+    """按 PCGrad 随机顺序投影冲突梯度；输入 [梯度数, 参数总数]，输出不带计算图的投影梯度和。"""
     if gradients.ndim != 2 or gradients.shape[0] == 0:
         raise ValueError("gradients 必须是非空二维张量")
-    original = gradients
-    projected = gradients.clone()
+    # PCGrad 是一阶梯度更新，不需要对投影过程再求导；断开计算图，避免每步留下无用的高阶梯度记录。
+    original = gradients.detach()
+    projected = original.clone()
     orders = []
     for index in range(gradients.shape[0]):
         task_indices = list(range(gradients.shape[0]))

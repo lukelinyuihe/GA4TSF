@@ -5,7 +5,7 @@
 | `config.py` | 集中设置实验模式、训练流程、数据集、模型和训练超参数；`RUN_TYPE` 与 `MULTIPLE_CONFIG` 用于选择单次或批量实验。通常只需修改此文件来切换实验。 |
 | `data.py` | 下载缺失的 ETT-small 数据，读取数据、划分时间区间、标准化并构造滑动窗口。 |
 | `model.py` | 定义 MLP 时序预测模型及输入、预测长度调整函数。 |
-| `GA.py` | 计算样本/任务梯度、统计梯度冲突，并实现均值合并、PCGrad 与论文中的 `ours` 优化对齐。 |
+| `GA.py` | 计算样本/任务梯度、统计梯度冲突，并实现均值合并、断开计算图的一阶 PCGrad 与论文中的 `ours` 优化对齐。 |
 | `train.py` | 定义 STL/MTL baseline、STL/MTL GA 四种训练流程，以及评估和随机种子函数。 |
 | `results.py` | 创建实验结果目录，保存 `results.md` 和训练曲线图。 |
 | `run.py` | 实验统一入口：提供 `run_single()` 和 `run_multiple()`，读取配置、选择训练流程并保存结果。 |
