@@ -1,23 +1,30 @@
 # Config.__init__()
 
-- **作用**：集中保存模型、任务、梯度对齐、数据窗口与训练超参，包括显存日志间隔。
-- **测试输入**：创建配置对象，检查训练/对齐参数及显存日志间隔；另将 `memory_log_interval` 设为 `-1` 调用 `validate_config()`。
-- **测试输出**：默认间隔为 `10`；负间隔抛出 `ValueError`。
-- **判断**：训练流程、对齐方法、`ours` 超参数及显存日志间隔配置通过。
+- **作用**：集中保存每个实验设置的模型、任务、梯度对齐、数据窗口和训练超参；重复次数由 `config.py` 顶部的 `EXPERIMENT_REPETITIONS` 统一设置。
+- **测试输入**：创建配置对象并检查默认 `seed`、`memory_log_interval` 及训练参数。
+- **测试输出**：`Config` 保存单个 seed 的实验设置；重复次数由独立配置常量控制。
+- **判断**：实验设置和重复次数的职责区分通过。
 
 # validate_config()
 
 - **作用**：检查模型名、训练流程、GA 方法、`ours` 的 K/R 范围及显存日志间隔。
-- **测试输入**：合法 `ga_method="ours"` 配置，及非法 `training_method`、K 越界、负显存日志间隔配置。
+- **测试输入**：合法 `ga_method="ours"` 配置，及非法训练方法、K 越界、负显存日志间隔配置。
 - **测试输出**：合法配置返回 `None`；非法值抛出 `ValueError`。
-- **判断**：训练流程、GA 方法、对齐超参数和显存日志间隔校验通过。
+- **判断**：训练流程、对齐超参数和显存日志间隔校验通过。
 
 # get_config()
 
 - **作用**：构造并校验 `config.py` 中当前填写的配置。
 - **测试输入**：无。
-- **测试输出**：返回包含 `training_method`、`ga_method`、`ours_k` 与 `ours_r` 的 `Config`。
-- **判断**：入口可选择训练流程、梯度合并方式及 `ours` 约束参数，通过。
+- **测试输出**：返回包含当前实验设置的 `Config`，并检查顶部的 `EXPERIMENT_REPETITIONS`。
+- **判断**：Config 构造及重复次数校验通过。
+
+# validate_experiment_repetitions()
+
+- **作用**：单独检查每组实验设置要执行的不同 seed 运行次数。
+- **测试输入**：整数 `1`、`3`，以及 `0`、`1.5`、`True`。
+- **测试输出**：正整数返回 `None`；其他输入抛出 `ValueError`。
+- **判断**：重复次数边界校验通过；由 `_validate_progress_and_repetitions.py` 临时脚本覆盖，运行后删除。
 
 # ETTWindowDataset.__init__()
 
@@ -67,6 +74,13 @@
 - **测试输入**：240 行、3 特征的合成 ETT CSV；另在 MTL 中为任务指定不同窗口。
 - **测试输出**：默认窗口的样本数为 train 133、validation 45、test 45；任务窗口能覆盖全局长度。
 - **判断**：数据读取、切分、标准化和任务窗口通过。
+
+# describe_dataset()
+
+- **作用**：读取所用数据集的特征名、原始采样点数、窗口参数及 train/validation/test 窗口数。
+- **测试输入**：含 240 个采样点和 3 个数值列的合成 ETT CSV，分别用 `features="M"` 和 `features="S"`、`seq_len=8`、`pred_len=4` 查询。
+- **测试输出**：M 模式列出 3 个特征，S 模式只列目标列；采样点为 240，各切分窗口数与 `build_datasets()` 返回长度一致。
+- **判断**：特征筛选、采样点统计及分切分窗口计数通过。
 
 # MLPForecaster.__init__()
 
@@ -138,6 +152,13 @@
 - **测试输出**：返回 `[2, 3]`。
 - **判断**：输出与逐参数算术均值相同，通过。
 
+# _summarize_values()
+
+- **作用**：递归汇总多次实验的标量或逐任务指标，使用总体标准差（`ddof=0`）。
+- **测试输入**：标量 `[1, 2, 3]`、逐任务字典，以及空输入和结构不一致的字典列表。
+- **测试输出**：标量均值为 `2`、标准差约 `0.8165`；逐任务分别汇总；非法结构抛出 `ValueError`。
+- **判断**：均值/标准差计算、MTL 任务指标汇总和输入校验通过。
+
 # pcgrad()
 
 - **作用**：按随机任务顺序投影冲突梯度并求和。输入先断开 autograd 计算图，因为一阶梯度更新不需要对 PCGrad 再求导。
@@ -201,33 +222,40 @@
 - **测试输出**：`1.0`。
 - **判断**：兼容 MSE 接口通过。
 
+# _run_one_seed()
+
+- **作用**：按 STL/MTL 与 baseline/GA 配置分派并执行一次训练，不创建结果文件。
+- **测试输入**：四种分支配置，并将训练入口替换为返回固定指标的短函数。
+- **测试输出**：各配置只调用对应的一个训练入口，返回指标和训练历史。
+- **判断**：单 seed 训练分派及无文件副作用通过。
+
 # STL_baseline()
 
 - **作用**：用普通 batch loss 反向传播更新模型；逐样本梯度只用于记录冲突比例。
 - **测试输入**：合成 ETTh1 数据（train/val/test 为 8/4/4 个窗口）、CPU、batch size 4、两轮训练。
-- **测试输出**：返回有限的 `test_mse`、`test_mae`，并记录 step train loss 和 epoch 验证/冲突曲线。
-- **判断**：普通 batch 梯度更新、冲突记录、早停和测试评估通过。
+- **测试输出**：返回有限的 `test_mse`、`test_mae`，并记录 step train loss 和 epoch 验证/冲突曲线；epoch 进度条显示 seed、进度及验证损失。
+- **判断**：普通 batch 梯度更新、冲突记录、早停、测试评估和 epoch 进度显示通过。
 
 # STL_GA()
 
 - **作用**：计算样本梯度并按 `config.ga_method` 合并后更新模型。
 - **测试输入**：同上，配置 `training_method="ga"`，分别使用 `ga_method="none"`、`"pcgrad"` 和 `"ours"`。
-- **测试输出**：返回测试指标和训练历史。
-- **判断**：样本级梯度合并、冲突记录、早停和测试评估通过。
+- **测试输出**：返回测试指标和训练历史；epoch 进度条显示 GA 方法、seed、进度及验证损失。
+- **判断**：样本级梯度合并、冲突记录、早停、测试评估和 epoch 进度显示通过。
 
 # MTL_baseline()
 
 - **作用**：每步合并各任务 batch loss，单次反向传播更新共享模型；任务梯度只用于记录冲突比例。
 - **测试输入**：合成 ETTh1/ETTh2，训练窗口数为 8/4，batch size 4；ETTh2 使用 `(seq_len, pred_len)=(3, 3)`。
-- **测试输出**：每个任务均有有限的 test MSE、MAE；较短任务 loader 会循环取 batch，另有 step/epoch 历史。
-- **判断**：联合损失普通反向传播、任务冲突记录及不同窗口适配通过。
+- **测试输出**：每个任务均有有限的 test MSE、MAE；较短任务 loader 会循环取 batch，另有 step/epoch 历史；epoch 进度条显示 seed 和验证损失。
+- **判断**：联合损失普通反向传播、任务冲突记录、不同窗口适配和 epoch 进度显示通过。
 
 # MTL_GA()
 
 - **作用**：计算各任务梯度并按 `config.ga_method` 合并后更新共享模型。
 - **测试输入**：同上，配置 `training_method="ga"`，分别使用 `ga_method="none"`、`"pcgrad"` 和 `"ours"`。
-- **测试输出**：ETTh1、ETTh2 均返回测试指标及共同训练历史。
-- **判断**：任务级梯度合并、冲突记录和测试评估通过。
+- **测试输出**：ETTh1、ETTh2 均返回测试指标及共同训练历史；epoch 进度条显示 GA 方法、seed 和验证损失。
+- **判断**：任务级梯度合并、冲突记录、测试评估和 epoch 进度显示通过。
 
 # create_results_dir()
 
@@ -238,28 +266,35 @@
 
 # write_results_markdown()
 
-- **作用**：写入实验配置和指定的测试结果指标。
-- **测试输入**：配置及 `test_mse`、`test_mae`、`epochs_trained`。
-- **测试输出**：生成 `results.md`，包含配置和这三项指标，不含 `best_val_mse`。
-- **判断**：Markdown 内容符合输出要求，通过。
+- **作用**：写入配置、数据集特征/采样点/窗口数、实际 seeds 及指标。
+- **测试输入**：合成数据集元信息、seeds `[10, 11, 12]`，以及 STL/MTL 的均值和标准差指标。
+- **测试输出**：生成单份 `results.md`，包含配置、数据集信息、seed 列表和 `mean ± std` 指标格式。
+- **判断**：报告元信息及重复实验结果格式通过。
+
+# _format_metric_value()
+
+- **作用**：格式化单值、均值/标准差及逐任务嵌套指标，供 `results.md` 使用。
+- **测试输入**：单个浮点数、`{"mean": 2, "std": 0.5}` 和逐任务均值/标准差字典。
+- **测试输出**：分别得到单值文本、`2 ± 0.5` 及带任务名的指标文本。
+- **判断**：普通、汇总及多任务指标格式化通过；由 `write_results_markdown()` 的 Markdown 测试覆盖。
 
 # save_training_plots()
 
-- **作用**：绘制 step train loss、epoch validation loss 和 epoch conflict ratio。
-- **测试输入**：两点 train loss 和各一点 validation/conflict 历史。
-- **测试输出**：生成非空 `train_loss.png`、`valid_loss.png`、`conflict_ratio.png`。
-- **判断**：三张图均成功写入，通过。
+- **作用**：绘制 step train loss、epoch validation loss 和 conflict ratio；多次运行时绘制均值及 ±1 标准差范围。
+- **测试输入**：两组长度不同的合成训练历史。
+- **测试输出**：生成非空 `train_loss.png`、`valid_loss.png`、`conflict_ratio.png`，曲线按可用运行计算均值和波动范围。
+- **判断**：单次曲线兼容、重复曲线补齐和波动带绘制通过。
 
 # run_single()
 
-- **作用**：根据 `mode` 和 `training_method` 选择 STL/MTL 的 baseline 或 GA 流程，再保存 Markdown 和图表。
-- **测试输入**：STL/MTL 与 baseline/GA 配置；以替身训练函数验证四种入口分派，并在临时目录写结果文件。
-- **测试输出**：返回对应训练指标与结果目录，生成 `results.md` 和训练曲线 PNG。
-- **判断**：单次入口的配置分派和结果落盘通过；训练函数另以短 CPU 合成数据验证，未运行完整 ETT 训练。
+- **作用**：把一个实验设置按 `EXPERIMENT_REPETITIONS` 个不同 seed 运行并汇总，最后只写一份 Markdown 和一组图表。
+- **测试输入**：全局重复次数 `1` 和 `3`；替身训练函数按 seed 返回可预期指标、不同长度的曲线，数据元信息使用固定小字典。
+- **测试输出**：一次运行保持单次指标；三次运行 seeds 连续且不同，输出均值/总体标准差、曲线波动范围，并只创建一个结果目录；每次运行打印设置和 seed。
+- **判断**：seed 派生、每次运行的完整设置打印、指标汇总、结果目录数量和单次兼容性通过；四种训练流程各以 1 epoch CPU 合成数据验证 tqdm 进度条和验证损失 postfix。命令 `uv run --python 3.11.18 --with-requirements requirements.txt python _validate_progress_and_repetitions.py` 输出 `PASS: repetition validation, per-seed messages, all four epoch bars, aggregation, and outputs validated.`；另用 `_validate_run_print.py` 确认完整配置和 seed 都出现在每次运行行。临时脚本已删除。
 
 # run_multiple()
 
-- **作用**：对参数候选值求笛卡尔积，为每个组合复制并更新 `Config`，依次调用 `run_single()`。
-- **测试输入**：`mode=["stl", "mtl"]`、`training_method=["baseline", "ga"]`；将 `run_single()` 替换为记录配置并返回结果的短函数。
-- **测试输出**：调用四次，依次得到 STL baseline、STL GA、MTL baseline、MTL GA；四个结果各自带有 `sweep_parameters`。
-- **判断**：参数组合数、逐组合更新、执行顺序和逐次调用通过。真实模型训练部分与 `run_single()` 分开验证。
+- **作用**：对参数候选值求笛卡尔积，每组设置调用一次 `run_single()`，由后者负责不同 seed 运行和汇总。
+- **测试输入**：两个 `mode` 候选值及全局三次重复设置；替身 `run_single()` 记录每组设置；另将 `seed` 放入参数网格。
+- **测试输出**：两个设置各调用一次 `run_single()` 并各生成汇总目录；`seed` 网格被拒绝，seed 列表由 `EXPERIMENT_REPETITIONS` 控制。
+- **判断**：笛卡尔积、每组设置一次分派和禁止 seed 与重复机制冲突通过。

@@ -121,3 +121,36 @@ def build_datasets(dataset: str, config: Config) -> Tuple[ETTWindowDataset, ...]
     if any(len(item) == 0 for item in datasets):
         raise ValueError("数据切分后至少有一个部分没有完整窗口，请缩短 seq_len/pred_len 或调整比例")
     return tuple(datasets)
+
+
+def describe_dataset(dataset: str, config: Config) -> dict:
+    """汇总实验实际使用的数据列、采样点和滑窗数；输入数据集名及配置，输出可写入结果报告的元数据字典。"""
+    frame = load_ett_frame(dataset, config.data_dir)
+    if config.features == "S":
+        if config.target not in frame.columns:
+            raise ValueError(f"目标列 {config.target!r} 不在 {dataset}.csv 中")
+        columns = [config.target]
+    else:
+        columns = [column for column in frame.columns if column.lower() != "date"]
+
+    seq_len, pred_len = (config.task_windows or {}).get(
+        dataset, (config.seq_len, config.pred_len),
+    )
+    split_names = ("train", "validation", "test")
+    window_counts = {}
+    for split_name, (start, end) in zip(
+        split_names, split_boundaries(len(frame), config.train_ratio, config.val_ratio),
+    ):
+        target_start = max(start, seq_len)
+        window_counts[split_name] = max(0, end - pred_len + 1 - target_start)
+
+    return {
+        "dataset": dataset,
+        "features": columns,
+        "feature_count": len(columns),
+        "time_points": len(frame),
+        "seq_len": seq_len,
+        "pred_len": pred_len,
+        "window_counts": window_counts,
+        "total_windows": sum(window_counts.values()),
+    }

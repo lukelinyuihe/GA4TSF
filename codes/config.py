@@ -5,18 +5,16 @@ import math
 from typing import Dict, Tuple
 
 
-# 单次实验时设为 "single"；按 MULTIPLE_CONFIG 中的参数组合批量运行时设为 "multiple"。
+# RUN_TYPE 决定运行哪些实验设置：single 跑当前设置，multiple 遍历 MULTIPLE_CONFIG 的组合。
 RUN_TYPE = "multiple"
-#MULTIPLE_CONFIG: Dict[str, list] = {
-#    "mode": ["stl", "mtl"],
-#    "training_method": ["ga"],
-#    "ga_method": ["none", "pcgrad", "ours"],
-#}
+# 每个实验设置执行多少次单次运行；与 RUN_TYPE 不同，它不增加设置组合，只改变 seed 重复次数。
+EXPERIMENT_REPETITIONS = 2
+# 每个键是一个实验设置参数；不要加入 seed，重复 seed 由 EXPERIMENT_REPETITIONS 自动生成。
 MULTIPLE_CONFIG: Dict[str, list] = {
     "mode": ["stl", "mtl"],
     "training_method": ["baseline"],
+    #"ga_method": ["none", "pcgrad", "ours"],
 }
-
 
 @dataclass # 自动生成_init_等
 class Config:
@@ -44,7 +42,7 @@ class Config:
     weight_decay: float = 0.0
     train_ratio: float = 0.7
     val_ratio: float = 0.1
-    seed: int = 2026
+    seed: int = 2026  # 每组设置的起始 seed；第 1 次用 seed，第 2 次用 seed + 1，依此类推
     num_workers: int = 0
     memory_log_interval: int = 0  # CUDA 显存日志间隔：每 N 个训练 step 打印一次；0 表示关闭
     device: str = "auto"  # "auto", "cpu" 或 "cuda"
@@ -99,4 +97,15 @@ def get_config() -> Config:
     """检查、构造实验配置"""
     config = Config()
     validate_config(config)
+    validate_experiment_repetitions(EXPERIMENT_REPETITIONS)
     return config
+
+
+def validate_experiment_repetitions(repetitions: int) -> None:
+    """检查每组设置的单 seed 运行次数；输入正整数次数，合法时返回 None，否则抛出 ValueError。"""
+    if (
+        not isinstance(repetitions, int)
+        or isinstance(repetitions, bool)
+        or repetitions < 1
+    ):
+        raise ValueError("EXPERIMENT_REPETITIONS 必须是大于等于 1 的整数")

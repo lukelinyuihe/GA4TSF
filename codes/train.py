@@ -5,6 +5,7 @@ from copy import deepcopy
 import torch
 from torch import nn
 from torch.utils.data import DataLoader
+from tqdm.auto import tqdm
 
 from config import Config
 from data import build_datasets
@@ -103,7 +104,11 @@ def STL_baseline(config: Config) -> dict:
     history = {"train_loss": [], "valid_loss": [], "conflict_ratio": []}
     global_step = 0
 
-    for epoch_index in range(config.epochs):
+    epoch_progress = tqdm(
+        range(config.epochs), desc=f"STL baseline | seed={config.seed}",
+        unit="epoch", leave=True,
+    )
+    for epoch_index in epoch_progress:
         model.train()
         step_cosines = []
         for step_index, (batch_x, batch_y) in enumerate(train_loader, start=1):
@@ -141,6 +146,7 @@ def STL_baseline(config: Config) -> dict:
                 )
 
         val_loss = evaluate(model, val_loader, device)
+        epoch_progress.set_postfix(val_loss=f"{val_loss:.6f}")
         history["valid_loss"].append(val_loss)
         history["conflict_ratio"].append(conflict_ratio(step_cosines))
         if val_loss < best_loss:
@@ -185,7 +191,11 @@ def STL_GA(config: Config) -> dict:
     history = {"train_loss": [], "valid_loss": [], "conflict_ratio": []}
     global_step = 0
 
-    for epoch_index in range(config.epochs):
+    epoch_progress = tqdm(
+        range(config.epochs), desc=f"STL GA ({config.ga_method}) | seed={config.seed}",
+        unit="epoch", leave=True,
+    )
+    for epoch_index in epoch_progress:
         model.train()
         step_cosines = []
         for step_index, (batch_x, batch_y) in enumerate(train_loader, start=1):
@@ -230,6 +240,7 @@ def STL_GA(config: Config) -> dict:
                 )
 
         val_loss = evaluate(model, val_loader, device)
+        epoch_progress.set_postfix(val_loss=f"{val_loss:.6f}")
         history["valid_loss"].append(val_loss)
         history["conflict_ratio"].append(conflict_ratio(step_cosines))
         if val_loss < best_loss:
@@ -286,7 +297,11 @@ def MTL_baseline(config: Config) -> dict:
     history = {"train_loss": [], "valid_loss": [], "conflict_ratio": []}
     global_step = 0
 
-    for epoch_index in range(config.epochs):
+    epoch_progress = tqdm(
+        range(config.epochs), desc=f"MTL baseline | seed={config.seed}",
+        unit="epoch", leave=True,
+    )
+    for epoch_index in epoch_progress:
         model.train()
         iterators = {name: iter(loader) for name, loader in train_loaders.items()}
         step_cosines = []
@@ -343,6 +358,7 @@ def MTL_baseline(config: Config) -> dict:
 
         task_val_losses = [evaluate(model, loader, device) for loader in val_loaders.values()]
         val_loss = sum(task_val_losses) / len(task_val_losses)
+        epoch_progress.set_postfix(val_loss=f"{val_loss:.6f}")
         history["valid_loss"].append(val_loss)
         history["conflict_ratio"].append(conflict_ratio(step_cosines))
         if val_loss < best_loss:
@@ -404,7 +420,11 @@ def MTL_GA(config: Config) -> dict:
     history = {"train_loss": [], "valid_loss": [], "conflict_ratio": []}
     global_step = 0
 
-    for epoch_index in range(config.epochs):
+    epoch_progress = tqdm(
+        range(config.epochs), desc=f"MTL GA ({config.ga_method}) | seed={config.seed}",
+        unit="epoch", leave=True,
+    )
+    for epoch_index in epoch_progress:
         model.train()
         iterators = {name: iter(loader) for name, loader in train_loaders.items()}
         step_cosines = []
@@ -458,6 +478,7 @@ def MTL_GA(config: Config) -> dict:
 
         task_val_losses = [evaluate(model, loader, device) for loader in val_loaders.values()]
         val_loss = sum(task_val_losses) / len(task_val_losses)
+        epoch_progress.set_postfix(val_loss=f"{val_loss:.6f}")
         history["valid_loss"].append(val_loss)
         history["conflict_ratio"].append(conflict_ratio(step_cosines))
         if val_loss < best_loss:
