@@ -117,6 +117,7 @@ def ours(gradients: torch.Tensor, intransigence_bound: float,
     每一行代表一个样本或任务梯度。逐对固定参考梯度 g_old，修改当前梯度 g_new，
     在 cos(g_new, 修改后梯度) <= K 且范数不超过 R 的条件下最大化 g_old 与修改后梯度的内积。
     多梯度按 PCGrad 的随机参考顺序逐个处理；只有一行时没有对齐对象，原样返回。
+    输入先断开计算图，所有分支只输出梯度数值，不保留高阶梯度记录。
     """
     if gradients.ndim != 2 or gradients.shape[0] == 0 or gradients.shape[1] == 0:
         raise ValueError("gradients 必须是参数维度非空的二维张量")
@@ -126,10 +127,10 @@ def ours(gradients: torch.Tensor, intransigence_bound: float,
         raise ValueError("norm_bound 必须是正有限数")
     if not math.isfinite(eps) or eps <= 0:
         raise ValueError("eps 必须是正有限数")
-    if gradients.shape[0] == 1:
-        return gradients[0]
-
     fixed_gradients = gradients.detach()
+    if gradients.shape[0] == 1:
+        return fixed_gradients[0]
+
     aligned = fixed_gradients.clone()
     count = gradients.shape[0]
     for index in range(count):

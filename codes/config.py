@@ -7,10 +7,14 @@ from typing import Dict, Tuple
 
 # 单次实验时设为 "single"；按 MULTIPLE_CONFIG 中的参数组合批量运行时设为 "multiple"。
 RUN_TYPE = "multiple"
+#MULTIPLE_CONFIG: Dict[str, list] = {
+#    "mode": ["stl", "mtl"],
+#    "training_method": ["ga"],
+#    "ga_method": ["none", "pcgrad", "ours"],
+#}
 MULTIPLE_CONFIG: Dict[str, list] = {
     "mode": ["stl", "mtl"],
-    "training_method": ["ga"],
-    "ga_method": ["none", "pcgrad", "ours"],
+    "training_method": ["baseline"],
 }
 
 
@@ -21,7 +25,7 @@ class Config:
     mode: str = "stl"  # "stl" 或 "mtl"
     model_name: str = "mlp"
     training_method: str = "baseline"  # 训练流程：baseline 普通更新，ga 显式合并样本/任务梯度
-    ga_method: str = "pcgrad"  # 仅用于 ga：none 取均值，pcgrad 或 ours 做梯度对齐
+    ga_method: str = "none"  # 仅用于 ga：none 取均值，pcgrad 或 ours 做梯度对齐
     ours_k: float = 0.0  # ours 的 intransigence 余弦上界 K，范围 [-1, 1]
     ours_r: float = 1.0  # ours 对齐后单个梯度的范数上界 R，必须大于 0
     data_dir: str = "./dataset"
@@ -42,7 +46,7 @@ class Config:
     val_ratio: float = 0.1
     seed: int = 2026
     num_workers: int = 0
-    memory_log_interval: int = 100  # CUDA 显存日志间隔：每 N 个训练 step 打印一次；0 表示关闭
+    memory_log_interval: int = 0  # CUDA 显存日志间隔：每 N 个训练 step 打印一次；0 表示关闭
     device: str = "auto"  # "auto", "cpu" 或 "cuda"
 
 
