@@ -22,6 +22,24 @@ def resolve_device(device_name: str) -> torch.device:
     return torch.device(device_name)
 
 
+def log_cuda_memory(stage: str, device: torch.device) -> None:
+    """打印训练阶段的 GPU 显存；输入阶段说明和设备，输出 allocated/reserved/peak/free 用量到控制台。"""
+    if device.type != "cuda" or not torch.cuda.is_available():
+        print(f"[显存] {stage} | device={device.type}，CUDA 显存不可用")
+        return
+
+    gib = 1024 ** 3
+    allocated = torch.cuda.memory_allocated(device) / gib
+    reserved = torch.cuda.memory_reserved(device) / gib
+    peak = torch.cuda.max_memory_allocated(device) / gib
+    free, total = torch.cuda.mem_get_info(device)
+    print(
+        f"[显存] {stage} | allocated={allocated:.2f} GiB，"
+        f"reserved={reserved:.2f} GiB，peak={peak:.2f} GiB，"
+        f"device_free={free / gib:.2f}/{total / gib:.2f} GiB"
+    )
+
+
 def seed_everything(seed: int) -> None:
     """固定 Python、NumPy 与 PyTorch 随机种子；输入整数，输出 None。"""
     import random
@@ -83,13 +101,31 @@ def STL_baseline(config: Config) -> dict:
     best_state = deepcopy(model.state_dict())
     stale_epochs = 0
     history = {"train_loss": [], "valid_loss": [], "conflict_ratio": []}
+    global_step = 0
 
-    for _epoch in range(config.epochs):
+    for epoch_index in range(config.epochs):
         model.train()
         step_cosines = []
-        for batch_x, batch_y in train_loader:
+        for step_index, (batch_x, batch_y) in enumerate(train_loader, start=1):
+            global_step += 1
+            should_log_memory = (
+                config.memory_log_interval > 0
+                and (global_step - 1) % config.memory_log_interval == 0
+            )
+            if should_log_memory:
+                if device.type == "cuda":
+                    torch.cuda.reset_peak_memory_stats(device)
+                log_cuda_memory(
+                    f"STL baseline epoch={epoch_index + 1} step={step_index}: 样本梯度计算前",
+                    device,
+                )
             batch_x, batch_y = batch_x.to(device), batch_y.to(device)
             sample_grads, _ = compute_per_sample_grads(model, criterion, batch_x, batch_y)
+            if should_log_memory:
+                log_cuda_memory(
+                    f"STL baseline epoch={epoch_index + 1} step={step_index}: 样本梯度计算后",
+                    device,
+                )
             step_cosines.append(mean_cosine_to_others(sample_grads))
 
             prediction = resize_horizon(model(batch_x), batch_y.shape[1])
@@ -98,6 +134,11 @@ def STL_baseline(config: Config) -> dict:
             loss.backward()
             optimizer.step()
             history["train_loss"].append(float(loss.detach().item()))
+            if should_log_memory:
+                log_cuda_memory(
+                    f"STL baseline epoch={epoch_index + 1} step={step_index}: optimizer 更新后",
+                    device,
+                )
 
         val_loss = evaluate(model, val_loader, device)
         history["valid_loss"].append(val_loss)
@@ -142,23 +183,51 @@ def STL_GA(config: Config) -> dict:
     best_state = deepcopy(model.state_dict())
     stale_epochs = 0
     history = {"train_loss": [], "valid_loss": [], "conflict_ratio": []}
+    global_step = 0
 
-    for _epoch in range(config.epochs):
+    for epoch_index in range(config.epochs):
         model.train()
         step_cosines = []
-        for batch_x, batch_y in train_loader:
+        for step_index, (batch_x, batch_y) in enumerate(train_loader, start=1):
+            global_step += 1
+            should_log_memory = (
+                config.memory_log_interval > 0
+                and (global_step - 1) % config.memory_log_interval == 0
+            )
+            if should_log_memory:
+                if device.type == "cuda":
+                    torch.cuda.reset_peak_memory_stats(device)
+                log_cuda_memory(
+                    f"STL GA epoch={epoch_index + 1} step={step_index}: 样本梯度计算前",
+                    device,
+                )
             batch_x, batch_y = batch_x.to(device), batch_y.to(device)
             sample_grads, train_loss = compute_per_sample_grads(
                 model, criterion, batch_x, batch_y,
             )
+            if should_log_memory:
+                log_cuda_memory(
+                    f"STL GA epoch={epoch_index + 1} step={step_index}: 样本梯度计算后",
+                    device,
+                )
             step_cosines.append(mean_cosine_to_others(sample_grads))
             update = align_gradients(
                 sample_grads, config.ga_method, config.ours_k, config.ours_r,
             )
+            if should_log_memory:
+                log_cuda_memory(
+                    f"STL GA epoch={epoch_index + 1} step={step_index}: {config.ga_method} 梯度对齐后",
+                    device,
+                )
             optimizer.zero_grad(set_to_none=True)
             set_flat_gradients(model, update)
             optimizer.step()
             history["train_loss"].append(float(train_loss.item()))
+            if should_log_memory:
+                log_cuda_memory(
+                    f"STL GA epoch={epoch_index + 1} step={step_index}: optimizer 更新后",
+                    device,
+                )
 
         val_loss = evaluate(model, val_loader, device)
         history["valid_loss"].append(val_loss)
@@ -215,12 +284,25 @@ def MTL_baseline(config: Config) -> dict:
     best_state = deepcopy(model.state_dict())
     stale_epochs = 0
     history = {"train_loss": [], "valid_loss": [], "conflict_ratio": []}
+    global_step = 0
 
-    for _epoch in range(config.epochs):
+    for epoch_index in range(config.epochs):
         model.train()
         iterators = {name: iter(loader) for name, loader in train_loaders.items()}
         step_cosines = []
-        for _step in range(steps_per_epoch):
+        for step_index in range(1, steps_per_epoch + 1):
+            global_step += 1
+            should_log_memory = (
+                config.memory_log_interval > 0
+                and (global_step - 1) % config.memory_log_interval == 0
+            )
+            if should_log_memory:
+                if device.type == "cuda":
+                    torch.cuda.reset_peak_memory_stats(device)
+                log_cuda_memory(
+                    f"MTL baseline epoch={epoch_index + 1} step={step_index}: 任务梯度计算前",
+                    device,
+                )
             task_losses = []
             task_gradients = []
             for name, loader in train_loaders.items():
@@ -242,12 +324,22 @@ def MTL_baseline(config: Config) -> dict:
                 task_losses.append(task_loss)
                 task_gradients.append(flat)
 
+            if should_log_memory:
+                log_cuda_memory(
+                    f"MTL baseline epoch={epoch_index + 1} step={step_index}: 任务梯度计算后",
+                    device,
+                )
             step_cosines.append(mean_cosine_to_others(torch.stack(task_gradients)))
             combined_loss = torch.stack(task_losses).mean()
             optimizer.zero_grad(set_to_none=True)
             combined_loss.backward()
             optimizer.step()
             history["train_loss"].append(float(combined_loss.detach().item()))
+            if should_log_memory:
+                log_cuda_memory(
+                    f"MTL baseline epoch={epoch_index + 1} step={step_index}: optimizer 更新后",
+                    device,
+                )
 
         task_val_losses = [evaluate(model, loader, device) for loader in val_loaders.values()]
         val_loss = sum(task_val_losses) / len(task_val_losses)
@@ -310,12 +402,25 @@ def MTL_GA(config: Config) -> dict:
     best_state = deepcopy(model.state_dict())
     stale_epochs = 0
     history = {"train_loss": [], "valid_loss": [], "conflict_ratio": []}
+    global_step = 0
 
-    for _epoch in range(config.epochs):
+    for epoch_index in range(config.epochs):
         model.train()
         iterators = {name: iter(loader) for name, loader in train_loaders.items()}
         step_cosines = []
-        for _step in range(steps_per_epoch):
+        for step_index in range(1, steps_per_epoch + 1):
+            global_step += 1
+            should_log_memory = (
+                config.memory_log_interval > 0
+                and (global_step - 1) % config.memory_log_interval == 0
+            )
+            if should_log_memory:
+                if device.type == "cuda":
+                    torch.cuda.reset_peak_memory_stats(device)
+                log_cuda_memory(
+                    f"MTL GA epoch={epoch_index + 1} step={step_index}: 任务梯度计算前",
+                    device,
+                )
             task_batches = []
             for name, loader in train_loaders.items():
                 try:
@@ -327,14 +432,29 @@ def MTL_GA(config: Config) -> dict:
             task_losses, task_gradients = compute_task_grads(
                 model, criterion, task_batches,
             )
+            if should_log_memory:
+                log_cuda_memory(
+                    f"MTL GA epoch={epoch_index + 1} step={step_index}: 任务梯度计算后",
+                    device,
+                )
             step_cosines.append(mean_cosine_to_others(task_gradients))
             update = align_gradients(
                 task_gradients, config.ga_method, config.ours_k, config.ours_r,
             )
+            if should_log_memory:
+                log_cuda_memory(
+                    f"MTL GA epoch={epoch_index + 1} step={step_index}: {config.ga_method} 梯度对齐后",
+                    device,
+                )
             optimizer.zero_grad(set_to_none=True)
             set_flat_gradients(model, update)
             optimizer.step()
             history["train_loss"].append(sum(task_losses) / len(task_losses))
+            if should_log_memory:
+                log_cuda_memory(
+                    f"MTL GA epoch={epoch_index + 1} step={step_index}: optimizer 更新后",
+                    device,
+                )
 
         task_val_losses = [evaluate(model, loader, device) for loader in val_loaders.values()]
         val_loss = sum(task_val_losses) / len(task_val_losses)

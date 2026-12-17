@@ -1,16 +1,16 @@
 # Config.__init__()
 
-- **作用**：集中保存模型、任务、梯度对齐、数据窗口与训练超参。
-- **测试输入**：创建配置对象，检查 `training_method`、`ga_method`、`ours_k` 与 `ours_r` 可独立设置。
-- **测试输出**：默认流程为 `training_method="baseline"`；GA 方法可设为 `"none"`、`"pcgrad"` 或 `"ours"`。
-- **判断**：训练流程、对齐方法及 `ours` 超参数配置通过。
+- **作用**：集中保存模型、任务、梯度对齐、数据窗口与训练超参，包括显存日志间隔。
+- **测试输入**：创建配置对象，检查训练/对齐参数及显存日志间隔；另将 `memory_log_interval` 设为 `-1` 调用 `validate_config()`。
+- **测试输出**：默认间隔为 `10`；负间隔抛出 `ValueError`。
+- **判断**：训练流程、对齐方法、`ours` 超参数及显存日志间隔配置通过。
 
 # validate_config()
 
-- **作用**：检查模型名、训练流程、GA 方法及 `ours` 的 K/R 范围。
-- **测试输入**：合法 `ga_method="ours"` 配置，及非法 `training_method`、K 越界配置。
+- **作用**：检查模型名、训练流程、GA 方法、`ours` 的 K/R 范围及显存日志间隔。
+- **测试输入**：合法 `ga_method="ours"` 配置，及非法 `training_method`、K 越界、负显存日志间隔配置。
 - **测试输出**：合法配置返回 `None`；非法值抛出 `ValueError`。
-- **判断**：训练流程、GA 方法和对齐超参数校验通过。
+- **判断**：训练流程、GA 方法、对齐超参数和显存日志间隔校验通过。
 
 # get_config()
 
@@ -172,6 +172,13 @@
 - **测试输入**：`"cpu"`。
 - **测试输出**：`torch.device("cpu")`。
 - **判断**：CPU 分支通过；未在 GPU 上运行验证。
+
+# log_cuda_memory()
+
+- **作用**：报告训练阶段的 CUDA 已分配显存、缓存显存、峰值显存及设备剩余显存；CPU 环境会打印 CUDA 不可用提示。
+- **测试输入**：以 `stage="test"`、`device=torch.device("cpu")` 调用；另用每份 4 个窗口、2 个特征的合成数据，分别运行 STL/MTL baseline/GA 各 1 epoch，日志间隔设为 1。
+- **测试输出**：CPU 调用打印 `[显存] test | device=cpu，CUDA 显存不可用`；四种流程均输出第 1 epoch 第 1 step 的梯度计算前后日志，并在适用流程打印 PCGrad 对齐后及更新后日志。
+- **判断**：CPU 兼容分支和四种流程的首步日志位置通过；验证命令为 `uv run --python 3.11.18 --with-requirements requirements.txt python _validate_memory_logs.py`，输出 `PASS: CPU logger and all four training flows emitted expected first-step stages.`。临时验证脚本已删除。本地无 GPU，CUDA 数值读取分支未实际运行。
 
 # seed_everything()
 

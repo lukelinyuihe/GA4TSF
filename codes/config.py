@@ -30,10 +30,10 @@ class Config:
     target: str = "OT"  # 如果features="S"，指定预测的目标特征名；如果features="M"，target无效
     seq_len: int = 96
     pred_len: int = 96
-    hidden_dims: Tuple[int, ...] = (256, 128)
+    hidden_dims: Tuple[int, ...] = (64, 32)
     dropout: float = 0.1
-    batch_size: int = 32
-    epochs: int = 20
+    batch_size: int = 8
+    epochs: int = 50
     patience: int = 5
     learning_rate: float = 1e-3
     weight_decay: float = 0.0
@@ -41,6 +41,7 @@ class Config:
     val_ratio: float = 0.1
     seed: int = 2026
     num_workers: int = 0
+    memory_log_interval: int = 10  # CUDA 显存日志间隔：每 N 个训练 step 打印一次；0 表示关闭
     device: str = "auto"  # "auto", "cpu" 或 "cuda"
 
 
@@ -77,6 +78,8 @@ def validate_config(config: Config) -> None:
         raise ValueError("hidden_dims 必须是正整数序列")
     if config.num_workers < 0:
         raise ValueError("num_workers 不能为负数")
+    if config.memory_log_interval < 0:
+        raise ValueError("memory_log_interval 不能为负数")
     if not 0.0 <= config.dropout < 1.0:
         raise ValueError("dropout 必须位于 [0, 1)")
     if config.learning_rate <= 0 or config.weight_decay < 0:

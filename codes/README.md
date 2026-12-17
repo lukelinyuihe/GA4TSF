@@ -25,6 +25,7 @@
    - `ga_method`: 仅在 `training_method="ga"` 时生效；`"none"` 表示对样本/任务梯度取均值，`"pcgrad"` 表示使用 PCGrad，`"ours"` 表示使用约束优化对齐。
    - `ours_k`、`ours_r`: `ga_method="ours"` 时分别设置 intransigence 余弦上界 `K∈[-1,1]` 和对齐梯度范数上界 `R>0`。
      `ours` 会固定一个参考梯度，调整当前梯度，在满足 K/R 约束的方向中尽量提高它与参考梯度的内积；多个样本/任务梯度按 PCGrad 的随机顺序逐个处理。
+   - `memory_log_interval`: 训练时显存日志的间隔，默认 `10`（第 1 步及之后每隔 10 步）；设为 `1` 可查看每一步，设为 `0` 关闭。日志包含当前已分配显存、缓存显存、本次采样 step 的峰值和设备剩余显存。
    - `datasets`: STL 使用列表中的第一个数据集；MTL 将列表中的数据集作为不同任务，例如 `("ETTh1", "ETTh2")`。
    - 其他数据窗口和训练超参数也在 `config.py` 中设置。
 2. 批量运行时，在 `config.py` 的 `MULTIPLE_CONFIG` 中为每个参数填写候选值列表；程序会计算笛卡尔积并为每组配置分别保存结果。例如 `mode=["stl", "mtl"]` 与 `training_method=["baseline", "ga"]` 会运行四种组合。
