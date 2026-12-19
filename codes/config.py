@@ -5,6 +5,13 @@ import math
 from typing import Dict, Tuple
 
 
+# 以下是程序支持的数据集名称，供配置校验和数据加载分派使用；不要在这里选择实验数据。
+# 当前实验的数据集请在 Config.datasets 中设置。
+ETT_NAMES = frozenset({"ETTh1", "ETTh2", "ETTm1", "ETTm2"})
+WEATHER_NAMES = frozenset({"Weather10m", "Weatherh"})
+DATASET_NAMES = ETT_NAMES | WEATHER_NAMES
+
+
 # RUN_TYPE 决定运行哪些实验设置：single 跑当前设置，multiple 遍历 MULTIPLE_CONFIG 的组合。
 RUN_TYPE = "multiple"
 # 每个实验设置执行多少次单次运行；与 RUN_TYPE 不同，它不增加设置组合，只改变 seed 重复次数。
@@ -27,10 +34,17 @@ class Config:
     ours_k: float = 0.0  # ours 的 intransigence 余弦上界 K，范围 [-1, 1]
     ours_r: float = 1.0  # ours 对齐后单个梯度的范数上界 R，必须大于 0
     data_dir: str = "./dataset"
-    datasets: Tuple[str, ...] = ("ETTh1", "ETTh2") # 如果是STL，取首项；如果是MTL，作为任务列表
+
+    # ===== 数据集设置：换数据集时主要修改 datasets 和 target =====
+    # 可选 ETTh1/ETTh2/ETTm1/ETTm2/Weather10m/Weatherh；STL 取首项，MTL 全部作为任务。
+    datasets: Tuple[str, ...] = ("Weather10m", "Weatherh")
+    # TSLib Weather 的 S/MS 基准默认目标是 OT（湿球温度），不是为复用 ETT 名称而选；ETT 的 OT 是油温。
+    target: str = "OT"
+    # M/S 选择预测全部特征或单个特征；使用 S 时检查并设置 target。
+    features: str = "M"
+
+    # ===== 窗口、模型和训练超参数 =====
     task_windows: Dict[str, Tuple[int, int]] = field(default_factory=dict)  # 空字典，每项为 (seq_len, pred_len)，可以设置不同任务不同窗口长度
-    features: str = "M"  # "M": 预测全部特征；"S": 只预测 target
-    target: str = "OT"  # 如果features="S"，指定预测的目标特征名；如果features="M"，target无效
     seq_len: int = 96
     pred_len: int = 96
     hidden_dims: Tuple[int, ...] = (64, 32)
@@ -63,9 +77,10 @@ def validate_config(config: Config) -> None:
     if not math.isfinite(config.ours_r) or config.ours_r <= 0:
         raise ValueError("ours_r 必须是正有限数")
     if not config.datasets:
-        raise ValueError("datasets 至少需要包含一个 ETT 数据集")
-    if any(name not in {"ETTh1", "ETTh2", "ETTm1", "ETTm2"} for name in config.datasets):
-        raise ValueError("datasets 只支持 ETTh1、ETTh2、ETTm1、ETTm2")
+        raise ValueError("datasets 至少需要包含一个数据集")
+    if any(name not in DATASET_NAMES for name in config.datasets):
+        supported = "、".join(sorted(DATASET_NAMES))
+        raise ValueError(f"datasets 只支持：{supported}")
     if len(set(config.datasets)) != len(config.datasets):
         raise ValueError("datasets 不能重复")
     for name, window in (config.task_windows or {}).items():

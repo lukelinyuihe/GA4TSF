@@ -8,9 +8,9 @@
 # validate_config()
 
 - **作用**：检查模型名、训练流程、GA 方法、`ours` 的 K/R 范围及显存日志间隔。
-- **测试输入**：合法 `ga_method="ours"` 配置，及非法训练方法、K 越界、负显存日志间隔配置。
+- **测试输入**：合法 `ga_method="ours"` 与 `datasets=("Weather",)` 配置，及非法训练方法、K 越界、负显存日志间隔配置。
 - **测试输出**：合法配置返回 `None`；非法值抛出 `ValueError`。
-- **判断**：训练流程、对齐超参数和显存日志间隔校验通过。
+- **判断**：训练流程、对齐超参数、支持数据集名称和显存日志间隔校验通过。
 
 # get_config()
 
@@ -61,6 +61,34 @@
 - **测试输出**：返回两行 DataFrame。
 - **判断**：文件读取通过；自动下载分支由 `ensure_ett_data()` 的模拟响应测试覆盖。
 
+# downsample_weather_hourly()
+
+- **作用**：把 Weather10m 转成小时采样；输入源文件和目标文件路径，输出每 6 行取 1 行的 CSV，不做插值。
+- **测试输入**：13 行的合成数据，每行含顺序号和时间戳。
+- **测试输出**：结果保留源数据行索引 `0、6、12`，共 3 行，所有特征值及对应时间戳均逐行匹配源数据。
+- **判断**：按行抽样、时间戳保留、特征一致性和非插值处理通过。
+
+# ensure_weather_data()
+
+- **作用**：在 `data_dir/Weather/` 缓存 `Weather10m.csv` 和 `Weatherh.csv`；缺少 Weather10m 时从 Time-Series-Library 下载，缺少 Weatherh 时从 Weather10m 派生。
+- **测试输入**：空临时目录；实际下载并重复请求 Weather10m，再请求 Weatherh 两次。
+- **测试输出**：文件分别位于 `Weather/Weather10m.csv` 与 `Weather/Weatherh.csv`；Weather10m 第二次复用缓存；Weatherh 第二次复用派生文件，数据根目录与 ETT 一致。临时目录在测试结束后自动清理。
+- **判断**：下载、同根目录存储、缓存复用和小时版本派生通过。
+
+# load_weather_frame()
+
+- **作用**：读取指定采样频率的 Weather CSV；缺失时调用 Weather 下载/派生函数，输出含时间列与数值特征的 DataFrame。
+- **测试输入**：实际下载的 Weather10m 和由其派生的 Weatherh。
+- **测试输出**：Weather10m 形状 `(52696, 22)`，Weatherh 形状 `(8783, 22)`；两者首列均为 `date`，每行 Weatherh 与 Weather10m 对应的每第六行相同。
+- **判断**：真实文件读取、频率版本区分、采样点数及特征列数通过；临时数据已清理。
+
+# load_dataset_frame()
+
+- **作用**：按数据集名称分别分派到 ETT 或 Weather 读取函数。
+- **测试输入**：真实下载的 `Weather10m`、派生的 `Weatherh`，以及临时目录中的两行 `ETTh1.csv`。
+- **测试输出**：分别返回对应频率的 Weather DataFrame 和 ETT DataFrame；未知名称抛出 `ValueError`。
+- **判断**：新旧数据集读取分派通过。
+
 # split_boundaries()
 
 - **作用**：按比例生成时间顺序的 train/validation/test 区间。
@@ -71,16 +99,16 @@
 # build_datasets()
 
 - **作用**：读取特征、仅用训练段估计标准化参数，并构造三个滑窗数据集。
-- **测试输入**：240 行、3 特征的合成 ETT CSV；另在 MTL 中为任务指定不同窗口。
-- **测试输出**：默认窗口的样本数为 train 133、validation 45、test 45；任务窗口能覆盖全局长度。
-- **判断**：数据读取、切分、标准化和任务窗口通过。
+- **测试输入**：240 行、3 特征的合成 ETT CSV；另用 Weather10m 和 Weatherh 数据设置 `seq_len=24`、`pred_len=12`；MTL 中为任务指定不同窗口。
+- **测试输出**：合成 ETT 的默认窗口样本数为 train 133、validation 45、test 45；两个 Weather 版本的输入/标签形状为 `(24, 21)` 和 `(12, 21)`，各自窗口数与数据描述一致。
+- **判断**：ETT/Weather10m/Weatherh 读取、切分、标准化、实际数据窗口和任务窗口通过；临时下载已清理。
 
 # describe_dataset()
 
 - **作用**：读取所用数据集的特征名、原始采样点数、窗口参数及 train/validation/test 窗口数。
-- **测试输入**：含 240 个采样点和 3 个数值列的合成 ETT CSV，分别用 `features="M"` 和 `features="S"`、`seq_len=8`、`pred_len=4` 查询。
-- **测试输出**：M 模式列出 3 个特征，S 模式只列目标列；采样点为 240，各切分窗口数与 `build_datasets()` 返回长度一致。
-- **判断**：特征筛选、采样点统计及分切分窗口计数通过。
+- **测试输入**：含 240 个采样点和 3 个数值列的合成 ETT CSV，分别用 `features="M"` 和 `features="S"`、`seq_len=8`、`pred_len=4` 查询；另查询 Weather10m 与 Weatherh。
+- **测试输出**：M 模式列出全部特征，S 模式只列 `OT`；Weather10m 为 52,696 点/10 分钟，Weatherh 为 8,783 点/小时；均记录 21 个特征和窗口数，且计数与 `build_datasets()` 返回长度一致。
+- **判断**：ETT 与两个 Weather 频率版本的特征筛选、采样点/频率统计及分切分窗口计数通过。
 
 # MLPForecaster.__init__()
 
@@ -266,10 +294,17 @@
 
 # write_results_markdown()
 
-- **作用**：写入配置、数据集特征/采样点/窗口数、实际 seeds 及指标。
+- **作用**：写入配置、数据集特征/采样频率/采样点/窗口数、实际 seeds 及指标，生成 `results.md`。
 - **测试输入**：合成数据集元信息、seeds `[10, 11, 12]`，以及 STL/MTL 的均值和标准差指标。
-- **测试输出**：生成单份 `results.md`，包含配置、数据集信息、seed 列表和 `mean ± std` 指标格式。
-- **判断**：报告元信息及重复实验结果格式通过。
+- **测试输出**：生成 `results.md`，包含配置、Weather 特征名、频率、采样点数、窗口数、seed 列表和指标格式；未生成重复的摘要文件。
+- **判断**：唯一报告文件、数据集元信息及重复实验结果格式通过。临时脚本 `_validate_results_filename.py` 输出 `PASS: results.md contains Weather metadata and no summarize.md is created.`，脚本已删除。
+
+# save_run_metrics_npz()
+
+- **作用**：将一组实验中每个 seed 的原始测试 MSE、MAE、seed 和任务名保存为压缩 NPZ，不做显著性检验。
+- **测试输入**：两次 STL 标量指标；两次 MTL 的按任务字典指标，任务顺序设为 `ETTh1`、`Weather`。重新加载时使用 `allow_pickle=False`。
+- **测试输出**：STL 数组形状为 `(2, 1)`，MTL 为 `(2, 2)`；seed、任务名和 MSE/MAE 值与输入顺序一致。
+- **判断**：单任务/多任务原始指标写入、顺序和不依赖 pickle 的读取通过。
 
 # _format_metric_value()
 
@@ -289,8 +324,8 @@
 
 - **作用**：把一个实验设置按 `EXPERIMENT_REPETITIONS` 个不同 seed 运行并汇总，最后只写一份 Markdown 和一组图表。
 - **测试输入**：全局重复次数 `1` 和 `3`；替身训练函数按 seed 返回可预期指标、不同长度的曲线，数据元信息使用固定小字典。
-- **测试输出**：一次运行保持单次指标；三次运行 seeds 连续且不同，输出均值/总体标准差、曲线波动范围，并只创建一个结果目录；每次运行打印设置和 seed。
-- **判断**：seed 派生、每次运行的完整设置打印、指标汇总、结果目录数量和单次兼容性通过；四种训练流程各以 1 epoch CPU 合成数据验证 tqdm 进度条和验证损失 postfix。命令 `uv run --python 3.11.18 --with-requirements requirements.txt python _validate_progress_and_repetitions.py` 输出 `PASS: repetition validation, per-seed messages, all four epoch bars, aggregation, and outputs validated.`；另用 `_validate_run_print.py` 确认完整配置和 seed 都出现在每次运行行。临时脚本已删除。
+- **测试输出**：一次运行保持单次指标；多次运行 seeds 连续且不同，输出均值/总体标准差、曲线波动范围，并只创建一个结果目录；每次运行打印设置和 seed。替身 STL 运行确认生成的唯一 Markdown 报告是 `results.md`，且 Weatherh 的频率和特征信息已写入。
+- **判断**：seed 派生、每次运行的完整设置打印、指标汇总、结果目录数量、单次兼容性及 NPZ/报告接入通过；四种训练流程各以 1 epoch CPU 合成数据验证 tqdm 进度条和验证损失 postfix。原验证命令 `uv run --python 3.11.18 --with-requirements requirements.txt python _validate_progress_and_repetitions.py` 输出 `PASS: repetition validation, per-seed messages, all four epoch bars, aggregation, and outputs validated.`；本轮验证命令 `uv run --python 3.11.18 --with-requirements requirements.txt python _validate_weather_paths.py` 实际下载并测试 Weather10m/Weatherh 缓存、每六行采样、ETT 共用数据根目录、STL 窗口及 `run_single()` 输出，输出 `PASS: Weather10m download/cache, hourly row sampling, ETT-shared data root, dataset metadata, and run summaries.`；临时脚本和下载数据已删除。
 
 # run_multiple()
 

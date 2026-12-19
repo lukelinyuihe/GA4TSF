@@ -12,7 +12,8 @@ from config import (EXPERIMENT_REPETITIONS, MULTIPLE_CONFIG, RUN_TYPE, Config,
                     get_config, validate_config,
                     validate_experiment_repetitions)
 from data import describe_dataset
-from results import create_results_dir, save_training_plots, write_results_markdown
+from results import (create_results_dir, save_run_metrics_npz, save_training_plots,
+                     write_results_markdown)
 from train import MTL_GA, MTL_baseline, STL_GA, STL_baseline
 
 
@@ -77,12 +78,15 @@ def run_single(config: Optional[Config] = None) -> dict:
 
     results_dir = create_results_dir()
     write_results_markdown(results_dir, config, metrics, dataset_info, run_seeds)
+    task_names = used_datasets
+    metrics_path = save_run_metrics_npz(results_dir, run_results, run_seeds, task_names)
     save_training_plots(results_dir, histories[0] if len(histories) == 1 else histories)
     output = dict(metrics)
     output["history"] = histories[0] if len(histories) == 1 else histories
     output["dataset_info"] = dataset_info
     output["run_seeds"] = run_seeds
     output["results_dir"] = str(results_dir)
+    output["metrics_path"] = str(metrics_path)
     return output
 
 
