@@ -15,7 +15,7 @@ DATASET_NAMES = ETT_NAMES | WEATHER_NAMES
 # RUN_TYPE 决定运行哪些实验设置：single 跑当前设置，multiple 遍历 MULTIPLE_CONFIG 的组合。
 RUN_TYPE = "multiple"
 # 每个实验设置执行多少次单次运行；与 RUN_TYPE 不同，它不增加设置组合，只改变 seed 重复次数。
-EXPERIMENT_REPETITIONS = 2
+EXPERIMENT_REPETITIONS = 20
 # 每个键是一个实验设置参数；不要加入 seed，重复 seed 由 EXPERIMENT_REPETITIONS 自动生成。
 MULTIPLE_CONFIG: Dict[str, list] = {
     "mode": ["stl", "mtl"],

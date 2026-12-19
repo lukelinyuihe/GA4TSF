@@ -261,29 +261,29 @@
 
 - **作用**：用普通 batch loss 反向传播更新模型；逐样本梯度只用于记录冲突比例。
 - **测试输入**：合成 ETTh1 数据（train/val/test 为 8/4/4 个窗口）、CPU、batch size 4、两轮训练。
-- **测试输出**：返回有限的 `test_mse`、`test_mae`，并记录 step train loss 和 epoch 验证/冲突曲线；epoch 进度条显示 seed、进度及验证损失。
-- **判断**：普通 batch 梯度更新、冲突记录、早停、测试评估和 epoch 进度显示通过。
+- **测试输出**：返回有限的 `test_mse`、`test_mae`，并记录每个 epoch 所有训练 steps 的 train loss 均值、验证损失和冲突比例；epoch 进度条显示 seed、进度及验证损失。
+- **判断**：普通 batch 梯度更新、逐 epoch 训练损失均值、冲突记录、早停、测试评估和 epoch 进度显示通过。
 
 # STL_GA()
 
 - **作用**：计算样本梯度并按 `config.ga_method` 合并后更新模型。
 - **测试输入**：同上，配置 `training_method="ga"`，分别使用 `ga_method="none"`、`"pcgrad"` 和 `"ours"`。
-- **测试输出**：返回测试指标和训练历史；epoch 进度条显示 GA 方法、seed、进度及验证损失。
-- **判断**：样本级梯度合并、冲突记录、早停、测试评估和 epoch 进度显示通过。
+- **测试输出**：返回测试指标和训练历史，train loss 每 epoch 记录所有 step batch loss 的均值；epoch 进度条显示 GA 方法、seed、进度及验证损失。
+- **判断**：样本级梯度合并、逐 epoch 训练损失均值、冲突记录、早停、测试评估和 epoch 进度显示通过。
 
 # MTL_baseline()
 
 - **作用**：每步合并各任务 batch loss，单次反向传播更新共享模型；任务梯度只用于记录冲突比例。
 - **测试输入**：合成 ETTh1/ETTh2，训练窗口数为 8/4，batch size 4；ETTh2 使用 `(seq_len, pred_len)=(3, 3)`。
-- **测试输出**：每个任务均有有限的 test MSE、MAE；较短任务 loader 会循环取 batch，另有 step/epoch 历史；epoch 进度条显示 seed 和验证损失。
-- **判断**：联合损失普通反向传播、任务冲突记录、不同窗口适配和 epoch 进度显示通过。
+- **测试输出**：每个任务均有有限的 test MSE、MAE；较短任务 loader 会循环取 batch，训练历史每 epoch 记录所有 step 联合 loss 的均值；epoch 进度条显示 seed 和验证损失。
+- **判断**：联合损失普通反向传播、逐 epoch 训练损失均值、任务冲突记录、不同窗口适配和 epoch 进度显示通过。
 
 # MTL_GA()
 
 - **作用**：计算各任务梯度并按 `config.ga_method` 合并后更新共享模型。
 - **测试输入**：同上，配置 `training_method="ga"`，分别使用 `ga_method="none"`、`"pcgrad"` 和 `"ours"`。
-- **测试输出**：ETTh1、ETTh2 均返回测试指标及共同训练历史；epoch 进度条显示 GA 方法、seed 和验证损失。
-- **判断**：任务级梯度合并、冲突记录、测试评估和 epoch 进度显示通过。
+- **测试输出**：ETTh1、ETTh2 均返回测试指标及共同训练历史，train loss 每 epoch 为所有 step 的任务 loss 均值；epoch 进度条显示 GA 方法、seed 和验证损失。
+- **判断**：任务级梯度合并、逐 epoch 训练损失均值、冲突记录、测试评估和 epoch 进度显示通过。
 
 # create_results_dir()
 
@@ -315,16 +315,16 @@
 
 # save_training_plots()
 
-- **作用**：绘制 step train loss、epoch validation loss 和 conflict ratio；多次运行时绘制均值及 ±1 标准差范围。
-- **测试输入**：两组长度不同的合成训练历史。
-- **测试输出**：生成非空 `train_loss.png`、`valid_loss.png`、`conflict_ratio.png`，曲线按可用运行计算均值和波动范围。
-- **判断**：单次曲线兼容、重复曲线补齐和波动带绘制通过。
+- **作用**：将 epoch 平均 train loss 和 validation loss 绘制在同一张 epoch 曲线图，并单独绘制 conflict ratio；多次运行时显示均值及 ±1 标准差范围。
+- **测试输入**：两组长度不同的合成训练历史；另外将 15/8/10 个窗口的合成数据分别送入四种训练流程，CPU 训练两 epoch，按训练 step 捕获 loss 并对比历史记录。
+- **测试输出**：生成非空 `loss.png` 与 `conflict_ratio.png`；`loss.png` 中两条损失曲线共用 epoch 横轴，多次运行的曲线显示波动范围。
+- **判断**：四种训练流程的 `train_loss` 均与该 epoch 捕获到的各 step loss 算术均值一致；合并损失图、epoch 横轴、重复曲线补齐和波动带绘制通过。命令 `uv run --python 3.11.18 --with-requirements requirements.txt python _validate_epoch_loss_plots.py` 输出 `PASS: all four training flows store per-epoch mean loss; combined epoch loss and conflict plots are saved.`；临时脚本已删除。
 
 # run_single()
 
 - **作用**：把一个实验设置按 `EXPERIMENT_REPETITIONS` 个不同 seed 运行并汇总，最后只写一份 Markdown 和一组图表。
 - **测试输入**：全局重复次数 `1` 和 `3`；替身训练函数按 seed 返回可预期指标、不同长度的曲线，数据元信息使用固定小字典。
-- **测试输出**：一次运行保持单次指标；多次运行 seeds 连续且不同，输出均值/总体标准差、曲线波动范围，并只创建一个结果目录；每次运行打印设置和 seed。替身 STL 运行确认生成的唯一 Markdown 报告是 `results.md`，且 Weatherh 的频率和特征信息已写入。
+- **测试输出**：一次运行保持单次指标；多次运行 seeds 连续且不同，输出均值/总体标准差、按 epoch 对齐的 loss 图及曲线波动范围，并只创建一个结果目录；每次运行打印设置和 seed。替身 STL 运行确认生成的唯一 Markdown 报告是 `results.md`，且 Weatherh 的频率和特征信息已写入。
 - **判断**：seed 派生、每次运行的完整设置打印、指标汇总、结果目录数量、单次兼容性及 NPZ/报告接入通过；四种训练流程各以 1 epoch CPU 合成数据验证 tqdm 进度条和验证损失 postfix。原验证命令 `uv run --python 3.11.18 --with-requirements requirements.txt python _validate_progress_and_repetitions.py` 输出 `PASS: repetition validation, per-seed messages, all four epoch bars, aggregation, and outputs validated.`；本轮验证命令 `uv run --python 3.11.18 --with-requirements requirements.txt python _validate_weather_paths.py` 实际下载并测试 Weather10m/Weatherh 缓存、每六行采样、ETT 共用数据根目录、STL 窗口及 `run_single()` 输出，输出 `PASS: Weather10m download/cache, hourly row sampling, ETT-shared data root, dataset metadata, and run summaries.`；临时脚本和下载数据已删除。
 
 # run_multiple()

@@ -110,6 +110,7 @@ def STL_baseline(config: Config) -> dict:
     )
     for epoch_index in epoch_progress:
         model.train()
+        epoch_train_losses = []
         step_cosines = []
         for step_index, (batch_x, batch_y) in enumerate(train_loader, start=1):
             global_step += 1
@@ -138,13 +139,14 @@ def STL_baseline(config: Config) -> dict:
             optimizer.zero_grad(set_to_none=True)
             loss.backward()
             optimizer.step()
-            history["train_loss"].append(float(loss.detach().item()))
+            epoch_train_losses.append(float(loss.detach().item()))
             if should_log_memory:
                 log_cuda_memory(
                     f"STL baseline epoch={epoch_index + 1} step={step_index}: optimizer 更新后",
                     device,
                 )
 
+        history["train_loss"].append(sum(epoch_train_losses) / len(epoch_train_losses))
         val_loss = evaluate(model, val_loader, device)
         epoch_progress.set_postfix(val_loss=f"{val_loss:.6f}")
         history["valid_loss"].append(val_loss)
@@ -197,6 +199,7 @@ def STL_GA(config: Config) -> dict:
     )
     for epoch_index in epoch_progress:
         model.train()
+        epoch_train_losses = []
         step_cosines = []
         for step_index, (batch_x, batch_y) in enumerate(train_loader, start=1):
             global_step += 1
@@ -232,13 +235,14 @@ def STL_GA(config: Config) -> dict:
             optimizer.zero_grad(set_to_none=True)
             set_flat_gradients(model, update)
             optimizer.step()
-            history["train_loss"].append(float(train_loss.item()))
+            epoch_train_losses.append(float(train_loss.item()))
             if should_log_memory:
                 log_cuda_memory(
                     f"STL GA epoch={epoch_index + 1} step={step_index}: optimizer 更新后",
                     device,
                 )
 
+        history["train_loss"].append(sum(epoch_train_losses) / len(epoch_train_losses))
         val_loss = evaluate(model, val_loader, device)
         epoch_progress.set_postfix(val_loss=f"{val_loss:.6f}")
         history["valid_loss"].append(val_loss)
@@ -304,6 +308,7 @@ def MTL_baseline(config: Config) -> dict:
     for epoch_index in epoch_progress:
         model.train()
         iterators = {name: iter(loader) for name, loader in train_loaders.items()}
+        epoch_train_losses = []
         step_cosines = []
         for step_index in range(1, steps_per_epoch + 1):
             global_step += 1
@@ -349,13 +354,14 @@ def MTL_baseline(config: Config) -> dict:
             optimizer.zero_grad(set_to_none=True)
             combined_loss.backward()
             optimizer.step()
-            history["train_loss"].append(float(combined_loss.detach().item()))
+            epoch_train_losses.append(float(combined_loss.detach().item()))
             if should_log_memory:
                 log_cuda_memory(
                     f"MTL baseline epoch={epoch_index + 1} step={step_index}: optimizer 更新后",
                     device,
                 )
 
+        history["train_loss"].append(sum(epoch_train_losses) / len(epoch_train_losses))
         task_val_losses = [evaluate(model, loader, device) for loader in val_loaders.values()]
         val_loss = sum(task_val_losses) / len(task_val_losses)
         epoch_progress.set_postfix(val_loss=f"{val_loss:.6f}")
@@ -427,6 +433,7 @@ def MTL_GA(config: Config) -> dict:
     for epoch_index in epoch_progress:
         model.train()
         iterators = {name: iter(loader) for name, loader in train_loaders.items()}
+        epoch_train_losses = []
         step_cosines = []
         for step_index in range(1, steps_per_epoch + 1):
             global_step += 1
@@ -469,13 +476,14 @@ def MTL_GA(config: Config) -> dict:
             optimizer.zero_grad(set_to_none=True)
             set_flat_gradients(model, update)
             optimizer.step()
-            history["train_loss"].append(sum(task_losses) / len(task_losses))
+            epoch_train_losses.append(sum(task_losses) / len(task_losses))
             if should_log_memory:
                 log_cuda_memory(
                     f"MTL GA epoch={epoch_index + 1} step={step_index}: optimizer 更新后",
                     device,
                 )
 
+        history["train_loss"].append(sum(epoch_train_losses) / len(epoch_train_losses))
         task_val_losses = [evaluate(model, loader, device) for loader in val_loaders.values()]
         val_loss = sum(task_val_losses) / len(task_val_losses)
         epoch_progress.set_postfix(val_loss=f"{val_loss:.6f}")

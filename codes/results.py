@@ -133,38 +133,57 @@ def save_training_plots(
     results_dir: str | Path,
     history: dict | list[dict],
 ) -> tuple[Path, ...]:
-    """保存损失和冲突曲线；输入单次历史或多次历史列表，输出三个 PNG 路径，多次运行时绘制均值及 ±1 标准差范围。"""
+    """保存按 epoch 对齐的损失图和冲突图；输入单次或多次训练历史，输出两个 PNG 路径，多次运行时显示均值及 ±1 标准差范围。"""
     result_dir = Path(results_dir)
     histories = [history] if isinstance(history, dict) else list(history)
     if not histories:
         raise ValueError("history 至少需要包含一组训练历史")
-    plot_specs = (
-        ("train_loss", "Train loss", "Step", "train_loss.png"),
-        ("valid_loss", "Validation loss", "Epoch", "valid_loss.png"),
-        ("conflict_ratio", "Conflict ratio", "Epoch", "conflict_ratio.png"),
-    )
-    paths = []
-    for key, title, x_label, filename in plot_specs:
-        figure, axis = plt.subplots(figsize=(7, 4))
+
+    figure, axis = plt.subplots(figsize=(7, 4))
+    for key, label, color in (
+        ("train_loss", "Train loss (epoch mean)", "tab:blue"),
+        ("valid_loss", "Validation loss", "tab:orange"),
+    ):
         values_by_run = [item.get(key, []) for item in histories]
         max_length = max(map(len, values_by_run), default=0)
+        epochs = np.arange(1, max_length + 1)
         values = np.full((len(histories), max_length), np.nan, dtype=float)
         for index, run_values in enumerate(values_by_run):
             values[index, :len(run_values)] = run_values
-        steps = np.arange(1, max_length + 1)
         if len(histories) == 1:
-            axis.plot(steps, values[0])
+            axis.plot(epochs, values[0], label=label, color=color)
         else:
             mean = np.nanmean(values, axis=0)
             std = np.nanstd(values, axis=0, ddof=0)
-            axis.plot(steps, mean, label="Mean")
-            axis.fill_between(steps, mean - std, mean + std, alpha=0.2, label="±1 std")
-            axis.legend()
-        axis.set(title=title, xlabel=x_label, ylabel=key.replace("_", " "))
-        axis.grid(alpha=0.25)
-        figure.tight_layout()
-        path = result_dir / filename
-        figure.savefig(path, dpi=150)
-        plt.close(figure)
-        paths.append(path)
-    return tuple(paths)
+            axis.plot(epochs, mean, label=label, color=color)
+            axis.fill_between(epochs, mean - std, mean + std, color=color, alpha=0.2)
+    axis.set(title="Training and validation loss", xlabel="Epoch", ylabel="Loss")
+    axis.legend()
+    axis.grid(alpha=0.25)
+    figure.tight_layout()
+    loss_path = result_dir / "loss.png"
+    figure.savefig(loss_path, dpi=150)
+    plt.close(figure)
+
+    figure, axis = plt.subplots(figsize=(7, 4))
+    values_by_run = [item.get("conflict_ratio", []) for item in histories]
+    max_length = max(map(len, values_by_run), default=0)
+    epochs = np.arange(1, max_length + 1)
+    values = np.full((len(histories), max_length), np.nan, dtype=float)
+    for index, run_values in enumerate(values_by_run):
+        values[index, :len(run_values)] = run_values
+    if len(histories) == 1:
+        axis.plot(epochs, values[0])
+    else:
+        mean = np.nanmean(values, axis=0)
+        std = np.nanstd(values, axis=0, ddof=0)
+        axis.plot(epochs, mean, label="Mean")
+        axis.fill_between(epochs, mean - std, mean + std, alpha=0.2, label="±1 std")
+        axis.legend()
+    axis.set(title="Conflict ratio", xlabel="Epoch", ylabel="Conflict ratio")
+    axis.grid(alpha=0.25)
+    figure.tight_layout()
+    conflict_path = result_dir / "conflict_ratio.png"
+    figure.savefig(conflict_path, dpi=150)
+    plt.close(figure)
+    return loss_path, conflict_path

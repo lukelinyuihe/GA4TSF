@@ -7,7 +7,7 @@
 | `model.py` | 定义 MLP 时序预测模型及输入、预测长度调整函数。 |
 | `GA.py` | 计算样本/任务梯度、统计梯度冲突，并实现均值合并、断开计算图的一阶 PCGrad 和 `ours` 对齐。 |
 | `train.py` | 定义 STL/MTL baseline、STL/MTL GA 四种训练流程，以及评估和随机种子函数。 |
-| `results.py` | 创建实验结果目录，保存 `results.md`、每个 seed 的原始指标 `metrics.npz` 和训练曲线图。 |
+| `results.py` | 创建实验结果目录，保存 `results.md`、每个 seed 的原始指标 `metrics.npz`，以及按 epoch 绘制的 loss/冲突曲线图。 |
 | `run.py` | 实验统一入口：`run_single()` 对一组设置执行不同 seed 的重复实验并汇总；`run_multiple()` 遍历参数组合。 |
 | `requirements.txt` | 列出运行代码所需的 Python 库及版本。 |
 | `func_validations.md` | 按函数记录测试输入、输出和通过情况。 |
@@ -17,6 +17,8 @@
 运行时，缺失的 ETT 数据会下载到 `dataset/ETT-small/`；Weather 数据和派生数据放在同一个数据根目录下的 `dataset/Weather/`。`Weather10m.csv` 缺失时从 [Time-Series-Library Weather 基准](https://huggingface.co/datasets/thuml/Time-Series-Library/tree/main/weather)下载；其 10 分钟版本有 52,696 个时间点、21 个特征，[数据许可为 CC BY 4.0](https://huggingface.co/datasets/thuml/Time-Series-Library)。`Weatherh.csv` 缺失时从 `Weather10m.csv` 每 6 行取 1 行生成，不插值。公开综述还列出了另一个 35,064 点、12 特征的小时级 Weather，但它是不同来源的数据，不是这个 TSLib 序列的 hourly sibling（[综述数据表](https://www.mdpi.com/2571-9394/5/1/17)）。Weather2K 则是另一套多站点基准，包含 15 个代表站点的 Weather2K-S 或 1,866 个站点的 Weather2K-R（[论文项目页](https://github.com/Xun-Zhu/weather2k)）；其 Hugging Face 数据需要申请访问并接受非商业科研许可，Weather2K-R 文件约 2.65 GB（[数据集许可说明](https://huggingface.co/datasets/BUPT-PRIS-727/Weather2K)），不适合作为当前代码的免配置小数据源。本项目先用同一 Weather 序列构造可复现的小时采样版。每组实验的配置、指标和图表会保存到 `results/<时间戳>/`。
 
 每个实验结果目录生成 `results.md`，记录配置、所用特征名、频率、原始采样点数和 train/validation/test 滑窗数等信息。
+
+结果图中，`loss.png` 将 train/validation loss 画在一起，横轴为 epoch；train loss 是该 epoch 所有训练 steps 的均值。`conflict_ratio.png` 单独记录每个 epoch 的梯度冲突比例。
 
 每个结果目录还包含 `metrics.npz`，按 seed 保存原始 `test_mse`、`test_mae`。数组形状为 `(重复次数, 任务数)`，并附有 `seeds` 和 `task_names`；可通过 `np.load(path, allow_pickle=False)` 读取，供后续统计分析使用。
 
